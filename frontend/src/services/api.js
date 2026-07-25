@@ -2,7 +2,8 @@ import axios from 'axios';
 import * as mockData from '../data/mockData';
 import { getToken } from '../auth/AuthContext';
 
-const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000/api';
+const rawBase = (import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000/api').replace(/\/+$/, '');
+const API_BASE = rawBase.endsWith('/api') ? rawBase : `${rawBase}/api`;
 const apiClient = axios.create({ 
   baseURL: API_BASE, 
   timeout: 5000,

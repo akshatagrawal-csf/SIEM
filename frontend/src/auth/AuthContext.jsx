@@ -38,7 +38,8 @@ const STORAGE_KEY_TOKEN = 'siem_auth_token';
 const STORAGE_KEY_USER  = 'siem_auth_user';
 
 // ─── API Base URL ────────────────────────────────────────────────────────────
-const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000/api';
+const rawBase = (import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000/api').replace(/\/+$/, '');
+const API_BASE = rawBase.endsWith('/api') ? rawBase : `${rawBase}/api`;
 
 // ─── Context ─────────────────────────────────────────────────────────────────
 const AuthContext = createContext(null);
