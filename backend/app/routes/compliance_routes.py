@@ -14,6 +14,7 @@ from app.database import get_db
 from app.models import ComplianceViolation, SecurityEvent
 from app.schemas import ComplianceViolationResponse, ComplianceSummaryResponse, ComplianceStatusUpdate
 from app.services.compliance import evaluate_compliance
+from app.auth import require_role
 
 router = APIRouter()
 
@@ -22,6 +23,7 @@ router = APIRouter()
 @router.get(
     "/violations",
     response_model=List[ComplianceViolationResponse],
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="List compliance violations",
     description="Returns recorded regulatory compliance policy breaches.",
 )
@@ -44,6 +46,7 @@ async def get_compliance_violations(
 @router.get(
     "/summary",
     response_model=ComplianceSummaryResponse,
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Get compliance summary statistics",
     description="Returns aggregate counts of open, investigating, and resolved compliance violations.",
 )
@@ -82,6 +85,7 @@ async def get_compliance_summary(db: AsyncSession = Depends(get_db)):
 @router.patch(
     "/violations/{violation_id}",
     response_model=ComplianceViolationResponse,
+    dependencies=[Depends(require_role("manager", "admin"))],
     summary="Update compliance violation status",
     description="Updates status of a compliance violation (open, investigating, resolved).",
 )
@@ -127,6 +131,7 @@ async def update_compliance_violation_status(
     "/evaluate",
     response_model=List[ComplianceViolationResponse],
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_role("admin"))],
     summary="Evaluate security events for compliance breaches",
     description="Evaluates recent security events against compliance policies and records detected violations.",
 )

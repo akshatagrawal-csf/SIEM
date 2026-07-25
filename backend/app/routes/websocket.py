@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 
 from app.database import async_session
 from app.models import SecurityEvent
+from app.auth import decode_access_token
 
 router = APIRouter()
 logger = logging.getLogger("siem.websocket")
@@ -121,13 +122,43 @@ async def get_random_db_event() -> dict | None:
 @router.websocket("/events")
 async def websocket_event_stream(websocket: WebSocket):
     """
-    WebSocket endpoint that streams security events to the client.
+    WebSocket endpoint that streams security events to authenticated clients.
+    Authenticates JWT token before accepting the connection.
     Sends one event every 2-4 seconds.
     """
+    # 1. Extract token from query param or Authorization header
+    token = websocket.query_params.get("token")
+    if not token:
+        auth_header = websocket.headers.get("authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header.split(" ")[1]
+
+    # 2. Reject if token missing
+    if not token:
+        logger.warning("WebSocket connection rejected: Missing authentication token")
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Missing authentication token")
+        return
+
+    # 3. Validate JWT token using app.auth.decode_access_token
+    try:
+        payload = decode_access_token(token)
+        username = payload.get("sub")
+        if not username:
+            raise HTTPException(status_code=401, detail="Token payload missing 'sub' claim")
+    except HTTPException as exc:
+        logger.warning(f"WebSocket connection rejected: {exc.detail}")
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=str(exc.detail))
+        return
+    except Exception as err:
+        logger.warning(f"WebSocket connection rejected: {err}")
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Invalid authentication token")
+        return
+
+    # 4. Accept connection after successful authentication
     await websocket.accept()
     connected_clients.append(websocket)
     client_id = id(websocket)
-    logger.info(f"WebSocket client connected: {client_id} (total: {len(connected_clients)})")
+    logger.info(f"WebSocket client authenticated & connected: {username} ({client_id}, total: {len(connected_clients)})")
 
     try:
         while True:
@@ -139,9 +170,9 @@ async def websocket_event_stream(websocket: WebSocket):
             await asyncio.sleep(random.uniform(2.0, 4.0))
 
     except WebSocketDisconnect:
-        logger.info(f"WebSocket client disconnected: {client_id}")
+        logger.info(f"WebSocket client disconnected: {username} ({client_id})")
     except Exception as e:
-        logger.error(f"WebSocket error for client {client_id}: {e}")
+        logger.error(f"WebSocket error for client {username} ({client_id}): {e}")
     finally:
         if websocket in connected_clients:
             connected_clients.remove(websocket)

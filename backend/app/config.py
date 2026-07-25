@@ -26,12 +26,13 @@ class Settings(BaseSettings):
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
 
-    # JWT Authentication
-    JWT_SECRET: str = "your-super-secret-jwt-key-change-in-production"
+    # JWT Authentication Security Settings
+    # Default placeholder key for development only. MUST be overridden in production via JWT_SECRET env var.
+    JWT_SECRET: str = "change-me-to-a-strong-random-secret-in-production-min-32-chars"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRY_MINUTES: int = 480
 
-    # Backend Server
+    # Backend Server & Environment
     BACKEND_HOST: str = "0.0.0.0"
     BACKEND_PORT: int = 8000
     DEBUG: bool = True
@@ -70,7 +71,21 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Cached settings singleton. Call this to access configuration."""
     s = Settings()
-    if s.JWT_SECRET == "your-super-secret-jwt-key-change-in-production" and not s.DEBUG:
-        logger.warning("[SECURITY WARN] Using default insecure JWT_SECRET in non-debug environment!")
+    default_secrets = {
+        "your-super-secret-jwt-key-change-in-production",
+        "change-me-to-a-strong-random-secret-in-production-min-32-chars",
+    }
+    if s.JWT_SECRET in default_secrets:
+        if not s.DEBUG:
+            logger.critical(
+                "[SECURITY ALERT] Default JWT_SECRET detected in PRODUCTION mode! "
+                "Set a secure JWT_SECRET environment variable immediately."
+            )
+        else:
+            logger.warning(
+                "[SECURITY WARN] Using default development JWT_SECRET. "
+                "Ensure JWT_SECRET is set in environment for production."
+            )
     return s
+
 

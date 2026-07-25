@@ -15,6 +15,7 @@ from typing import Optional
 from app.database import get_db
 from app.models import SecurityEvent
 from app.schemas import PortTargetItem
+from app.auth import require_role
 
 router = APIRouter()
 
@@ -48,6 +49,7 @@ COMMON_PORT_NAMES = {
 
 @router.get(
     "/by-severity",
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Severity distribution",
     description="Returns count of events grouped by severity level with color codes.",
 )
@@ -74,6 +76,7 @@ async def threats_by_severity(db: AsyncSession = Depends(get_db)):
 
 @router.get(
     "/by-type",
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Attack type distribution",
     description="Returns count of events grouped by event type (excluding 'Normal' label).",
 )
@@ -97,6 +100,7 @@ async def threats_by_type(db: AsyncSession = Depends(get_db)):
 
 @router.get(
     "/top-ips",
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Top attacking IPs",
     description="Returns the top N source IPs with the most threat-flagged events.",
 )
@@ -125,6 +129,7 @@ async def threats_top_ips(
 
 @router.get(
     "/timeline",
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Events timeline",
     description="Returns event counts grouped by date with severity breakdown. Useful for area/bar charts.",
 )
@@ -174,6 +179,7 @@ async def threats_timeline(
 @router.get(
     "/top-ports",
     response_model=list[PortTargetItem],
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Top targeted ports",
     description="Returns the top N destination ports targeted by security events.",
 )

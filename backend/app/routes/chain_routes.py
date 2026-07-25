@@ -14,6 +14,7 @@ from app.database import get_db
 from app.models import AttackChain, AttackChainStage, SecurityEvent
 from app.schemas import AttackChainResponse, AttackChainListResponse, AttackChainStatusUpdate
 from app.services.attack_correlation import correlate_events
+from app.auth import require_role
 
 router = APIRouter()
 
@@ -22,6 +23,7 @@ router = APIRouter()
 @router.get(
     "",
     response_model=AttackChainListResponse,
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="List attack chains",
     description="Returns detected multi-stage attack chains with timeline stages.",
 )
@@ -46,6 +48,7 @@ async def get_attack_chains(
 @router.get(
     "/{chain_id}",
     response_model=AttackChainResponse,
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Get single attack chain details",
     description="Returns full details of an attack chain including all chronological stages.",
 )
@@ -69,6 +72,7 @@ async def get_attack_chain_by_id(chain_id: int, db: AsyncSession = Depends(get_d
 @router.patch(
     "/{chain_id}/status",
     response_model=AttackChainResponse,
+    dependencies=[Depends(require_role("manager", "admin"))],
     summary="Update attack chain status",
     description="Updates the lifecycle status of an attack chain (e.g., active, contained, resolved).",
 )
@@ -116,6 +120,7 @@ async def update_attack_chain_status(
     "/correlate",
     response_model=AttackChainListResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_role("admin"))],
     summary="Trigger attack chain correlation",
     description="Analyzes security events in the database to detect and correlate new multi-stage attack chains.",
 )

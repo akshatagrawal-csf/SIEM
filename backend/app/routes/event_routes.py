@@ -17,7 +17,7 @@ import logging
 from app.database import get_db
 from app.models import SecurityEvent
 from app.schemas import SecurityEventResponse, EventListResponse, EventStatsResponse, SecurityEventCreate
-from app.auth import get_current_user
+from app.auth import get_current_user, require_role
 from app.services.rule_engine import evaluate_event
 from app.services.ml_service import predict_event
 from app.services.risk_scoring import calculate_risk_score
@@ -30,6 +30,7 @@ logger = logging.getLogger("siem.events")
     "",
     response_model=SecurityEventResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_role("analyst", "admin"))],
     summary="Ingest new security event",
     description="Accepts security event payload, evaluates detection rules, runs ML prediction model, calculates risk score, saves to database, and broadcasts to WebSocket clients.",
 )
@@ -122,6 +123,7 @@ async def create_event(
 @router.get(
     "",
     response_model=EventListResponse,
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="List security events",
     description="Returns paginated security events with optional filters for severity, event type, source IP, label, and date range.",
 )
@@ -204,6 +206,7 @@ async def get_events(
 @router.get(
     "/stats",
     response_model=EventStatsResponse,
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Event aggregate statistics",
     description="Returns total event count, breakdown by severity, malicious count, and unique source IPs.",
 )
@@ -246,6 +249,7 @@ async def get_event_stats(db: AsyncSession = Depends(get_db)):
 @router.get(
     "/{event_id}",
     response_model=SecurityEventResponse,
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Get single event by ID",
     description="Returns full details of a specific security event.",
 )

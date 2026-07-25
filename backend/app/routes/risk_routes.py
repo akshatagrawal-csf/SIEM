@@ -12,6 +12,7 @@ from typing import List
 from app.database import get_db
 from app.models import SecurityEvent
 from app.schemas import SecurityEventResponse, RiskScoreSummaryResponse
+from app.auth import require_role
 
 router = APIRouter()
 
@@ -20,6 +21,7 @@ router = APIRouter()
 @router.get(
     "",
     response_model=List[SecurityEventResponse],
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="List scored security incidents",
     description="Returns security events with risk scores above min_score threshold, sorted highest risk first.",
 )
@@ -42,6 +44,7 @@ async def get_risk_scores(
 @router.get(
     "/summary",
     response_model=RiskScoreSummaryResponse,
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Get aggregate risk score metrics",
     description="Returns aggregate risk metrics including average score, maximum score, and high-risk count.",
 )

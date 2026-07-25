@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Search, ShieldAlert, X } from 'lucide-react';
+import { Bell, Search, ShieldAlert, X, LogOut, User } from 'lucide-react';
 import { useSiemStore } from '../../store/useSiemStore';
 import { wsService } from '../../services/websocket';
+import { useAuth } from '../../auth/AuthContext';
 import CriticalAlertToast from '../CriticalAlertToast';
 
 export const Header = () => {
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const { activeThreats } = useSiemStore();
   const [time, setTime] = useState(new Date());
   const [showNotifications, setShowNotifications] = useState(false);
@@ -35,6 +37,11 @@ export const Header = () => {
       unsubscribeStatus();
     };
   }, []);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -156,6 +163,24 @@ export const Header = () => {
               </div>
             )}
           </div>
+
+          {/* User Profile & Logout Action Button */}
+          {user && (
+            <div className="flex items-center gap-2 pl-3 border-l border-siem-border">
+              <div className="hidden lg:flex flex-col text-right font-mono">
+                <span className="text-xs font-semibold text-white">{user.username}</span>
+                <span className="text-[10px] text-siem-orange uppercase tracking-wider font-bold">{user.role}</span>
+              </div>
+              <button
+                onClick={handleLogout}
+                title="Sign Out of SOC"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-siem-bg border border-siem-border text-siem-secondaryText hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10 transition-colors text-xs font-mono"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Logout</span>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 

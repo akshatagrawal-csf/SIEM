@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app.database import get_db
 from app.models import User
 from app.schemas import UserCreate, UserLogin, TokenResponse, UserResponse
-from app.auth import hash_password, verify_password, create_access_token
+from app.auth import hash_password, verify_password, create_access_token, require_role
 
 router = APIRouter()
 
@@ -21,6 +21,7 @@ router = APIRouter()
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_role("admin"))],
     summary="Register a new user",
     description="Creates a new analyst/admin/manager account with bcrypt-hashed password.",
 )

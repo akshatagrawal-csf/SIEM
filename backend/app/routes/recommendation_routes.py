@@ -12,6 +12,7 @@ from typing import List, Optional
 from app.database import get_db
 from app.models import IncidentRecommendation
 from app.schemas import RecommendationResponse, RecommendationStatusUpdate
+from app.auth import require_role
 
 router = APIRouter()
 
@@ -20,6 +21,7 @@ router = APIRouter()
 @router.get(
     "",
     response_model=List[RecommendationResponse],
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="List incident response recommendations",
     description="Returns AI/ML generated remediation playbooks and escalation guidance sorted by risk score.",
 )
@@ -42,6 +44,7 @@ async def get_recommendations(
 @router.patch(
     "/{recommendation_id}",
     response_model=RecommendationResponse,
+    dependencies=[Depends(require_role("manager", "admin"))],
     summary="Update recommendation status",
     description="Updates workflow status of an incident recommendation (pending, in_progress, completed, dismissed).",
 )

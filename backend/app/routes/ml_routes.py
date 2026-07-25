@@ -6,7 +6,7 @@ Endpoints:
   GET  /api/ml/performance         → Return model comparison metrics
   GET  /api/ml/feature-importance  → Return feature importance rankings
 """
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.schemas import (
     MLPredictionRequest,
@@ -22,6 +22,7 @@ from app.services.ml_service import (
     get_confusion_matrix,
 )
 from app.services.risk_scoring import calculate_risk_score
+from app.auth import require_role
 
 router = APIRouter()
 
@@ -30,6 +31,7 @@ router = APIRouter()
 @router.post(
     "/predict",
     response_model=MLPredictionResponse,
+    dependencies=[Depends(require_role("analyst", "admin"))],
     summary="Run ML prediction on an event",
     description="Accepts event features, predicts malicious vs normal using trained models, and calculates composite risk score.",
 )
@@ -59,6 +61,7 @@ async def predict_ml_event(
 @router.get(
     "/performance",
     response_model=MLPerformanceResponse,
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Get model performance metrics",
     description="Returns accuracy, precision, recall, and F1-score comparison for all trained classifiers.",
 )
@@ -70,6 +73,7 @@ async def get_performance():
 @router.get(
     "/feature-importance",
     response_model=list[FeatureImportanceItem],
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Get feature importance rankings",
     description="Returns relative weight of each feature in Random Forest threat classification.",
 )
@@ -80,6 +84,7 @@ async def get_feature_importance():
 @router.get(
     "/confusion-matrix",
     response_model=ConfusionMatrixResponse,
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
     summary="Get model confusion matrix",
     description="Returns multiclass classification confusion matrix across attack types.",
 )

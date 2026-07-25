@@ -1,5 +1,6 @@
 import axios from 'axios';
 import * as mockData from '../data/mockData';
+import { getToken } from '../auth/AuthContext';
 
 const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000/api';
 const apiClient = axios.create({ 
@@ -9,6 +10,38 @@ const apiClient = axios.create({
     'Content-Type': 'application/json',
   }
 });
+
+// ── Axios Request Interceptor: Automatic Bearer Token Injection ─────────────
+// Reads the current JWT from the centralized auth module on every outgoing request.
+// This avoids coupling the API layer to React component lifecycle.
+apiClient.interceptors.request.use(
+  (config) => {
+    const token = getToken();
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+// ── Axios Response Interceptor: 401 Token Expiry Handling ───────────────────
+// When the backend returns 401 (expired or invalid token), clear the stored
+// credentials so the frontend can redirect to login. The actual redirect is
+// handled by the AuthProvider/protected route layer — this interceptor only
+// performs storage cleanup to prevent stale tokens from being reused.
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      // Clear sessionStorage and notify AuthContext to execute logout & redirect
+      sessionStorage.removeItem('siem_auth_token');
+      sessionStorage.removeItem('siem_auth_user');
+      window.dispatchEvent(new Event('siem:auth-expired'));
+    }
+    return Promise.reject(error);
+  }
+);
 
 export const api = {
   // ==================== EVENTS ====================

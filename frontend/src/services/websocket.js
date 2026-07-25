@@ -2,9 +2,16 @@
  * SIEM Telemetry WebSocket Service
  * Manages persistent real-time event streaming connection to backend (ws://localhost:8000/ws/events)
  * Supports exponential backoff auto-reconnection, listener subscriptions, and connection state notifications.
+ *
+ * Authentication:
+ *   Obtains JWT token from the centralized AuthContext via getToken() and appends it
+ *   as a query parameter (?token=<jwt>) during connection. If no token is available,
+ *   the connection is refused locally. If the backend rejects the token (close code 1008),
+ *   reconnection is suppressed to avoid retry loops against an invalid credential.
  */
+import { getToken } from '../auth/AuthContext';
 
-const getWsUrl = () => {
+const getWsBaseUrl = () => {
   const envUrl = import.meta.env?.VITE_WS_BASE_URL;
   if (envUrl) return envUrl;
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -15,7 +22,7 @@ const getWsUrl = () => {
 class WebSocketService {
   constructor() {
     this.ws = null;
-    this.url = getWsUrl();
+    this.baseUrl = getWsBaseUrl();
     this.status = 'disconnected'; // 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
     this.eventListeners = new Set();
     this.statusListeners = new Set();
@@ -51,11 +58,21 @@ class WebSocketService {
   }
 
   /**
-   * Connect to WebSocket server if not already connected or connecting
+   * Connect to WebSocket server if not already connected or connecting.
+   * Reads the current JWT token from the centralized auth layer and appends
+   * it as a query parameter for server-side handshake validation.
    */
   connect() {
     if (this.ws && (this.ws.readyState === WebSocket.CONNECTING || this.ws.readyState === WebSocket.OPEN)) {
       return; // Prevent duplicate connections
+    }
+
+    // Obtain current token from centralized auth layer
+    const token = getToken();
+    if (!token) {
+      console.warn("[WebSocket] No authentication token available. Connection deferred until login.");
+      this.setStatus('disconnected');
+      return;
     }
 
     this.isExplicitDisconnect = false;
@@ -63,10 +80,12 @@ class WebSocketService {
     this.setStatus(this.reconnectAttempts > 0 ? 'reconnecting' : 'connecting');
 
     try {
-      this.ws = new WebSocket(this.url);
+      // Append token as query parameter for backend handshake authentication
+      const authenticatedUrl = `${this.baseUrl}?token=${encodeURIComponent(token)}`;
+      this.ws = new WebSocket(authenticatedUrl);
 
       this.ws.onopen = () => {
-        console.log("[WebSocket] Telemetry stream connected:", this.url);
+        console.log("[WebSocket] Telemetry stream connected (authenticated)");
         this.reconnectAttempts = 0;
         this.setStatus('connected');
       };
@@ -90,8 +109,17 @@ class WebSocketService {
         console.warn("[WebSocket] Telemetry stream connection error:", err?.message || err);
       };
 
-      this.ws.onclose = () => {
+      this.ws.onclose = (closeEvent) => {
         this.ws = null;
+
+        // Close code 1008 = Policy Violation (authentication rejected by backend)
+        // Do NOT attempt reconnection — the token is invalid/expired.
+        if (closeEvent.code === 1008) {
+          console.warn("[WebSocket] Authentication rejected by server:", closeEvent.reason || "Policy Violation");
+          this.setStatus('disconnected');
+          return;
+        }
+
         if (!this.isExplicitDisconnect) {
           this.scheduleReconnect();
         } else {

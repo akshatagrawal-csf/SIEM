@@ -274,6 +274,73 @@ SIEM/
 - **After pulling**: Run `npm install` (frontend) and `pip install -r requirements.txt` (backend).
 
 ---
+## Sprint 2 – Authentication
+
+**Sprint 2 Overview** – This sprint introduced a full authentication system covering login, JWT issuance, role‑based access control (RBAC), protected REST endpoints, and real‑time WebSocket authentication.
+
+### Authentication Architecture
+- **Backend**: FastAPI routes under `/api/auth/*` use `app.auth` utilities (`create_access_token`, `decode_access_token`, `require_role`).
+- **JWT**: Signed with the secret from `.env` (`JWT_SECRET`). Claims include `sub` (username), `role`, and `exp`.
+- **Roles**: `admin`, `manager`, `analyst` – enforced via `require_role` dependency on each route.
+
+### JWT Authentication
+1. **Login** – `POST /api/auth/login` returns `{ access_token, token_type, username, role }`.
+2. **Token type** – always `bearer`.
+3. **Expiration** – controlled by `JWT_EXPIRY_MINUTES`.
+
+### User Roles
+- **Admin** – can register new users and access all routes.
+- **Manager** – can view events and threat analytics.
+- **Analyst** – read‑only access to event listings.
+
+### Login Instructions
+```bash
+# Register (admin only)
+curl -X POST http://localhost:8000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"username":"alice","password":"Secret123!","role":"admin"}'
+
+# Login
+curl -X POST http://localhost:8000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"alice","password":"Secret123!"}'
+```
+Copy the `access_token` from the response.
+
+### Protected REST Endpoints
+| Method | Endpoint | Required Role |
+|--------|----------|---------------|
+| GET | `/api/events` | analyst, manager, admin |
+| POST | `/api/events` | analyst, admin |
+| POST `/api/auth/register` | admin |
+| ... | ... | ... |
+
+### WebSocket Authentication
+- Connect to `ws://localhost:8000/ws/events?token=<JWT>` or send `Authorization: Bearer <JWT>` header.
+- Server validates the token before accepting the connection.
+
+### Environment Variables (authentication)
+- `JWT_SECRET` – secret key for signing tokens.
+- `JWT_ALGORITHM` – default `HS256`.
+- `JWT_EXPIRY_MINUTES` – token lifetime.
+- `USE_SQLITE` – toggle DB backend (default true for dev).
+
+### Updated Project Structure
+```
+backend/
+├─ app/
+│  ├─ auth.py           # JWT utilities & role deps
+│  ├─ routes/
+│  │  ├─ auth_routes.py
+│  │  └─ websocket.py
+│  └─ tests/
+│     ├─ auth_fixtures.py   # new authentication fixtures
+│     └─ test_protected.py   # protected & WebSocket tests
+```
+
+*All documentation for authentication, architecture, API, testing and security is available under `backend/docs/`.*
+
+---
 
 ## 📄 License
 Educational — IBM SkillsBuild Program
