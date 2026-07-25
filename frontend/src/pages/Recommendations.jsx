@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { ShieldAlert, Clock, AlertTriangle, CheckCircle, RefreshCw, Play, Check, X } from 'lucide-react';
+import { ShieldAlert, Clock, AlertTriangle, CheckCircle, RefreshCw, Check, X, AlertCircle } from 'lucide-react';
 import { api } from '../services/api';
 import SeverityBadge from '../components/SeverityBadge';
 import RiskGauge from '../components/RiskGauge';
@@ -8,35 +8,65 @@ import RiskGauge from '../components/RiskGauge';
 export default function Recommendations() {
   const [recommendations, setRecommendations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [activeFilter, setActiveFilter] = useState('all');
   const [toastMessage, setToastMessage] = useState('');
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const data = await api.getRecommendations();
-        setRecommendations(data.recommendations || []);
-      } catch (error) {
-        console.error("Error fetching recommendations:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.getRecommendations();
+      const list = data?.recommendations || (Array.isArray(data) ? data : []);
+      setRecommendations(list);
+    } catch (err) {
+      console.error("Error fetching recommendations:", err);
+      setError(err?.message || "Failed to load incident response recommendations from server.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleAction = (id, newStatus, actionName) => {
-    setRecommendations(prev =>
-      prev.map(item => (item.id === id ? { ...item, status: newStatus } : item))
-    );
-    setToastMessage(`[SUCCESS] ${actionName} executed for recommendation #${id}`);
-    setTimeout(() => setToastMessage(''), 3000);
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const handleAction = async (id, newStatus, actionName) => {
+    try {
+      setToastMessage(`[ACTION] Updating recommendation #${id} to ${newStatus}...`);
+      await api.updateRecommendationStatus(id, newStatus);
+      setToastMessage(`[SUCCESS] ${actionName} executed for recommendation #${id}`);
+      setTimeout(() => setToastMessage(''), 4000);
+      await fetchData();
+    } catch (err) {
+      console.error(`Failed to update recommendation ${id}:`, err);
+      setToastMessage(`[ERROR] Action failed: ${err?.response?.data?.detail || err?.message}`);
+    }
   };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <RefreshCw className="w-6 h-6 text-blue-500 animate-spin" />
+      <div className="flex flex-col items-center justify-center h-96 gap-3">
+        <RefreshCw className="w-8 h-8 text-blue-500 animate-spin" />
+        <p className="text-sm font-mono text-siem-muted">Fetching incident response playbooks...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-96 gap-4 p-6 glass-panel rounded-lg border border-red-500/30">
+        <AlertCircle className="w-12 h-12 text-red-400" />
+        <div className="text-center">
+          <h3 className="text-lg font-semibold text-white">Recommendations Unreachable</h3>
+          <p className="text-xs text-siem-muted mt-1 max-w-md">{error}</p>
+        </div>
+        <button
+          onClick={fetchData}
+          className="flex items-center gap-2 px-4 py-2 rounded bg-blue-500/20 text-blue-400 border border-blue-500/40 hover:bg-blue-500/30 text-xs font-mono font-bold transition-all"
+        >
+          <RefreshCw className="w-3.5 h-3.5" /> Retry Connection
+        </button>
       </div>
     );
   }
@@ -44,7 +74,7 @@ export default function Recommendations() {
   const totalIncidents = recommendations.length;
   const pendingCount = recommendations.filter(r => r.status === 'pending').length;
   const criticalEscalations = recommendations.filter(r => r.escalation_level === 'Isolate' || r.escalation_level === 'Escalate').length;
-  const resolvedCount = recommendations.filter(r => r.status === 'completed').length;
+  const resolvedCount = recommendations.filter(r => r.status === 'completed' || r.status === 'resolved').length;
 
   const tabs = [
     { id: 'all', label: 'All Actions' },
@@ -58,7 +88,7 @@ export default function Recommendations() {
     ? recommendations 
     : recommendations.filter(r => r.status === activeFilter);
   
-  const sortedAndFiltered = [...filtered].sort((a, b) => b.risk_score - a.risk_score);
+  const sortedAndFiltered = [...filtered].sort((a, b) => (b.risk_score || 0) - (a.risk_score || 0));
 
   const getEscalationBadge = (level) => {
     switch(level) {
@@ -74,7 +104,8 @@ export default function Recommendations() {
     switch(status) {
       case 'pending': return 'text-amber-400';
       case 'in_progress': return 'text-blue-400';
-      case 'completed': return 'text-emerald-400';
+      case 'completed':
+      case 'resolved': return 'text-emerald-400';
       case 'dismissed': return 'text-siem-muted';
       default: return 'text-siem-muted';
     }
@@ -88,10 +119,19 @@ export default function Recommendations() {
           <h1 className="text-2xl font-semibold text-white tracking-tight">
             Automated Incident Response & Guidance
           </h1>
-          <p className="text-xs text-siem-muted mt-1">
+          <p className="text-xs text-siem-muted mt-1 font-mono">
             AI-driven threat mitigation playbooks & SOC analyst response actions
           </p>
         </div>
+
+        <button
+          onClick={fetchData}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-mono bg-siem-card hover:bg-siem-secondary border border-siem-border text-siem-muted hover:text-white transition-all"
+          title="Refresh Recommendations"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>Refresh</span>
+        </button>
       </header>
 
       {/* Toast Notification */}
@@ -127,7 +167,7 @@ export default function Recommendations() {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex gap-2 flex-wrap">
+      <div className="flex gap-2 flex-wrap font-mono">
         {tabs.map(tab => (
           <button
             key={tab.id}
@@ -152,43 +192,43 @@ export default function Recommendations() {
           >
             {/* Risk Gauge */}
             <div className="shrink-0 w-24">
-              <RiskGauge score={rec.risk_score} size={80} />
+              <RiskGauge score={rec.risk_score || 50} size={80} />
             </div>
 
             {/* Incident Details */}
             <div className="flex-1 space-y-2">
               <div className="flex items-center gap-3">
-                <h3 className="font-bold text-base text-white">{rec.attack_type}</h3>
+                <h3 className="font-bold text-base text-white">{rec.attack_type || rec.title || 'Security Incident'}</h3>
                 <SeverityBadge severity={rec.severity} />
               </div>
               <div className="font-mono text-xs text-siem-muted space-x-2">
-                <span className="text-blue-400">{rec.source_ip}</span>
+                <span className="text-blue-400">{rec.source_ip || 'N/A'}</span>
                 <span>•</span>
-                <span className="text-white">{rec.username}</span>
+                <span className="text-white">{rec.username || 'system'}</span>
               </div>
               <div className="text-xs text-siem-secondaryText">
-                <span className="text-siem-muted font-medium">Trigger Reason:</span> {rec.reason}
+                <span className="text-siem-muted font-medium">Trigger Reason:</span> {rec.reason || rec.description || 'Policy violation anomaly detected'}
               </div>
               <div className="text-xs font-semibold text-white bg-siem-secondary p-2.5 rounded-md border border-siem-border">
                 <span className="text-blue-400 uppercase tracking-wide mr-2">Recommended Action:</span>
-                {rec.recommendation}
+                {rec.recommendation || rec.action || 'Isolate host and investigate traffic'}
               </div>
             </div>
 
             {/* Status, Escalation Level & Action Buttons */}
             <div className="shrink-0 flex flex-col items-start md:items-end gap-3 w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0 border-siem-border">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 font-mono">
                 <span className={`px-2.5 py-0.5 rounded text-[11px] font-semibold border ${getEscalationBadge(rec.escalation_level)}`}>
-                  {rec.escalation_level}
+                  {rec.escalation_level || 'Investigate'}
                 </span>
                 <span className={`text-xs font-semibold capitalize ${getStatusColor(rec.status)}`}>
-                  {rec.status.replace('_', ' ')}
+                  {(rec.status || 'pending').replace('_', ' ')}
                 </span>
               </div>
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2">
-                {rec.status !== 'completed' && (
+                {rec.status !== 'completed' && rec.status !== 'resolved' && (
                   <button
                     onClick={() => handleAction(rec.id, 'completed', 'Mitigation')}
                     className="flex items-center gap-1 px-3 py-1.5 rounded text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors"
@@ -209,7 +249,7 @@ export default function Recommendations() {
               </div>
 
               <span className="text-[10px] font-mono text-siem-muted">
-                {new Date(rec.timestamp).toLocaleString()}
+                {rec.timestamp ? new Date(rec.timestamp).toLocaleString() : 'N/A'}
               </span>
             </div>
           </div>

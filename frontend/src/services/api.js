@@ -1,27 +1,77 @@
 import axios from 'axios';
 import * as mockData from '../data/mockData';
 
-const API_BASE = 'http://localhost:8000/api';
-const apiClient = axios.create({ baseURL: API_BASE, timeout: 3000 });
+const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000/api';
+const apiClient = axios.create({ 
+  baseURL: API_BASE, 
+  timeout: 5000,
+  headers: {
+    'Content-Type': 'application/json',
+  }
+});
 
 export const api = {
+  // ==================== EVENTS ====================
+  /**
+   * Fetch security events with optional filtering
+   * Endpoint: GET /api/events
+   */
   getEvents: async (filters = {}) => {
     try {
       const res = await apiClient.get('/events', { params: filters });
       const data = Array.isArray(res.data) ? res.data : (res.data?.events || []);
       if (data && data.length > 0) return data;
     } catch (e) {
-      console.warn("Backend API offline or unreachable, using seeded demo dataset.");
+      console.warn("Backend API offline or unreachable, using fallback event dataset:", e?.message);
     }
     return mockData.mockEvents;
   },
 
+  /**
+   * Fetch aggregate event statistics
+   * Endpoint: GET /api/events/stats
+   */
+  getEventStats: async () => {
+    try {
+      const res = await apiClient.get('/events/stats');
+      if (res.data) return res.data;
+    } catch (e) {
+      console.warn("Backend event stats API offline, using calculation fallback:", e?.message);
+    }
+    const events = mockData.mockEvents;
+    return {
+      total_events: events.length,
+      by_severity: events.reduce((acc, curr) => { acc[curr.severity] = (acc[curr.severity] || 0) + 1; return acc; }, {}),
+      by_type: events.reduce((acc, curr) => { acc[curr.event_type] = (acc[curr.event_type] || 0) + 1; return acc; }, {}),
+      high_risk_count: events.filter(e => e.risk_score > 70).length
+    };
+  },
+
+  /**
+   * Ingest a new security event into the pipeline
+   * Endpoint: POST /api/events
+   */
+  ingestEvent: async (eventData) => {
+    try {
+      const res = await apiClient.post('/events', eventData);
+      return res.data;
+    } catch (e) {
+      console.error("Failed to ingest event to backend:", e?.response?.data || e?.message);
+      throw e;
+    }
+  },
+
+  // ==================== THREATS & TOP PORTS ====================
+  /**
+   * Fetch threat distribution metrics and IP threat vectors
+   * Endpoint: GET /api/threats
+   */
   getThreats: async () => {
     try {
       const res = await apiClient.get('/threats');
       if (res.data) return res.data;
     } catch (e) {
-      console.warn("Backend threat API offline, using fallback dataset.");
+      console.warn("Backend threat API offline, using fallback dataset:", e?.message);
     }
     return {
       bySeverity: mockData.getThreatsBySeverity(),
@@ -31,36 +81,138 @@ export const api = {
     };
   },
 
+  /**
+   * Fetch top targeted network ports statistics
+   * Endpoint: GET /api/threats/top-ports
+   */
+  getTopPorts: async () => {
+    try {
+      const res = await apiClient.get('/threats/top-ports');
+      if (res.data && Array.isArray(res.data)) return res.data;
+    } catch (e) {
+      console.warn("Backend top-ports API offline, using fallback dataset:", e?.message);
+    }
+    return [
+      { port: 80, count: 145, service: "HTTP" },
+      { port: 443, count: 120, service: "HTTPS" },
+      { port: 22, count: 98, service: "SSH" },
+      { port: 3389, count: 64, service: "RDP" },
+      { port: 53, count: 42, service: "DNS" },
+      { port: 445, count: 35, service: "SMB" }
+    ];
+  },
+
+  // ==================== ATTACK CHAINS & CORRELATION ====================
+  /**
+   * Fetch correlated multi-stage attack chains
+   * Endpoint: GET /api/attack-chains
+   */
   getAttackChains: async () => {
     try {
       const res = await apiClient.get('/attack-chains');
       if (res.data && res.data.chains && res.data.chains.length > 0) return res.data;
     } catch (e) {
-      console.warn("Backend attack-chains API offline, using fallback dataset.");
+      console.warn("Backend attack-chains API offline, using fallback dataset:", e?.message);
     }
     return { chains: mockData.mockAttackChains };
   },
 
-  getMLPerformance: async () => {
+  /**
+   * Update lifecycle status of an attack chain
+   * Endpoint: PATCH /api/attack-chains/{chainId}/status
+   */
+  updateAttackChainStatus: async (chainId, status) => {
     try {
-      const res = await apiClient.get('/ml/performance');
-      if (res.data && res.data.models) return res.data;
+      const res = await apiClient.patch(`/attack-chains/${chainId}/status`, { status });
+      return res.data;
     } catch (e) {
-      console.warn("Backend ML API offline, using fallback dataset.");
+      console.error(`Failed to update status for attack chain ${chainId}:`, e?.response?.data || e?.message);
+      throw e;
     }
-    return mockData.mockMLPerformance;
   },
 
-  getRiskScores: async () => {
+  /**
+   * Trigger automated attack chain correlation engine
+   * Endpoint: POST /api/attack-chains/correlate
+   */
+  correlateAttackChains: async () => {
     try {
-      const res = await apiClient.get('/risk-scores');
+      const res = await apiClient.post('/attack-chains/correlate');
+      return res.data;
+    } catch (e) {
+      console.error("Failed to run attack chain correlation:", e?.response?.data || e?.message);
+      throw e;
+    }
+  },
+
+  // ==================== COMPLIANCE ====================
+  /**
+   * Fetch compliance framework violations
+   * Endpoint: GET /api/compliance/violations
+   */
+  getComplianceViolations: async () => {
+    try {
+      const res = await apiClient.get('/compliance/violations');
+      const summaryRes = await apiClient.get('/compliance/summary').catch(() => null);
+      if (res.data) {
+        return {
+          violations: Array.isArray(res.data) ? res.data : (res.data?.violations || []),
+          summary: summaryRes?.data || mockData.getComplianceSummary()
+        };
+      }
+    } catch (e) {
+      console.warn("Backend compliance API offline, using fallback dataset:", e?.message);
+    }
+    return { violations: mockData.mockComplianceViolations, summary: mockData.getComplianceSummary() };
+  },
+
+  /**
+   * Fetch summary statistics of compliance violations
+   * Endpoint: GET /api/compliance/summary
+   */
+  getComplianceSummary: async () => {
+    try {
+      const res = await apiClient.get('/compliance/summary');
       if (res.data) return res.data;
     } catch (e) {
-      console.warn("Backend risk-scores API offline, using fallback dataset.");
+      console.warn("Backend compliance summary API offline, using fallback dataset:", e?.message);
     }
-    return { scores: mockData.mockEvents.filter(e => e.risk_score > 30) };
+    return mockData.getComplianceSummary();
   },
 
+  /**
+   * Update resolution status of a compliance violation
+   * Endpoint: PATCH /api/compliance/violations/{violationId}
+   */
+  updateComplianceViolationStatus: async (violationId, status) => {
+    try {
+      const res = await apiClient.patch(`/compliance/violations/${violationId}`, { status });
+      return res.data;
+    } catch (e) {
+      console.error(`Failed to update compliance violation ${violationId}:`, e?.response?.data || e?.message);
+      throw e;
+    }
+  },
+
+  /**
+   * Trigger compliance rules evaluation across events
+   * Endpoint: POST /api/compliance/evaluate
+   */
+  evaluateCompliance: async (eventsPayload = []) => {
+    try {
+      const res = await apiClient.post('/compliance/evaluate', eventsPayload);
+      return res.data;
+    } catch (e) {
+      console.error("Failed to evaluate compliance:", e?.response?.data || e?.message);
+      throw e;
+    }
+  },
+
+  // ==================== RECOMMENDATIONS ====================
+  /**
+   * Fetch incident response action recommendations
+   * Endpoint: GET /api/recommendations
+   */
   getRecommendations: async () => {
     try {
       const res = await apiClient.get('/recommendations');
@@ -69,24 +221,96 @@ export const api = {
         if (list.length > 0) return { recommendations: list };
       }
     } catch (e) {
-      console.warn("Backend recommendations API offline, using fallback dataset.");
+      console.warn("Backend recommendations API offline, using fallback dataset:", e?.message);
     }
     return { recommendations: mockData.mockRecommendations };
   },
 
-  getComplianceViolations: async () => {
+  /**
+   * Update incident recommendation workflow status
+   * Endpoint: PATCH /api/recommendations/{recommendationId}
+   */
+  updateRecommendationStatus: async (recommendationId, status) => {
     try {
-      const res = await apiClient.get('/compliance/violations');
-      const summaryRes = await apiClient.get('/compliance/summary');
-      if (res.data) {
-        return {
-          violations: Array.isArray(res.data) ? res.data : (res.data?.violations || []),
-          summary: summaryRes.data || {}
-        };
-      }
+      const res = await apiClient.patch(`/recommendations/${recommendationId}`, { status });
+      return res.data;
     } catch (e) {
-      console.warn("Backend compliance API offline, using fallback dataset.");
+      console.error(`Failed to update recommendation ${recommendationId}:`, e?.response?.data || e?.message);
+      throw e;
     }
-    return { violations: mockData.mockComplianceViolations, summary: mockData.getComplianceSummary() };
+  },
+
+  // ==================== RISK SCORES & SUMMARY ====================
+  /**
+   * Fetch high-risk security events and risk distributions
+   * Endpoint: GET /api/risk-scores
+   */
+  getRiskScores: async () => {
+    try {
+      const res = await apiClient.get('/risk-scores');
+      if (res.data) return res.data;
+    } catch (e) {
+      console.warn("Backend risk-scores API offline, using fallback dataset:", e?.message);
+    }
+    return { scores: mockData.mockEvents.filter(e => e.risk_score > 30) };
+  },
+
+  /**
+   * Fetch overall risk posture summary and gauge data
+   * Endpoint: GET /api/risk-scores/summary
+   */
+  getRiskSummary: async () => {
+    try {
+      const res = await apiClient.get('/risk-scores/summary');
+      if (res.data) return res.data;
+    } catch (e) {
+      console.warn("Backend risk summary API offline, using fallback data:", e?.message);
+    }
+    return {
+      average_risk_score: 68.4,
+      risk_level: "High Risk",
+      total_events_evaluated: mockData.mockEvents.length,
+      critical_event_count: mockData.mockEvents.filter(e => e.severity === 'Critical').length,
+      high_risk_event_count: mockData.mockEvents.filter(e => e.risk_score >= 70).length
+    };
+  },
+
+  // ==================== ML PERFORMANCE & CONFUSION MATRIX ====================
+  /**
+   * Fetch accuracy/precision metrics for trained ML models
+   * Endpoint: GET /api/ml/performance
+   */
+  getMLPerformance: async () => {
+    try {
+      const res = await apiClient.get('/ml/performance');
+      if (res.data && res.data.models) return res.data;
+    } catch (e) {
+      console.warn("Backend ML API offline, using fallback dataset:", e?.message);
+    }
+    return mockData.mockMLPerformance;
+  },
+
+  /**
+   * Fetch live 2x2 confusion matrix counts for ML models
+   * Endpoint: GET /api/ml/confusion-matrix
+   */
+  getMLConfusionMatrix: async () => {
+    try {
+      const res = await apiClient.get('/ml/confusion-matrix');
+      if (res.data) return res.data;
+    } catch (e) {
+      console.warn("Backend ML confusion matrix API offline, using fallback data:", e?.message);
+    }
+    return {
+      matrix: [
+        [450, 25],
+        [15, 510]
+      ],
+      labels: ["Benign", "Malicious"],
+      accuracy: 0.96,
+      precision: 0.953,
+      recall: 0.971,
+      f1_score: 0.962
+    };
   }
 };

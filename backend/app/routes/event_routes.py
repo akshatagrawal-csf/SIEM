@@ -12,6 +12,7 @@ from sqlalchemy import select, func, and_
 from typing import Optional
 from datetime import datetime, timezone
 import math
+import logging
 
 from app.database import get_db
 from app.models import SecurityEvent
@@ -22,6 +23,7 @@ from app.services.ml_service import predict_event
 from app.services.risk_scoring import calculate_risk_score
 
 router = APIRouter()
+logger = logging.getLogger("siem.events")
 
 
 @router.post(
@@ -29,7 +31,7 @@ router = APIRouter()
     response_model=SecurityEventResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Ingest new security event",
-    description="Accepts security event payload, evaluates detection rules, runs ML prediction model, calculates risk score, and saves to database.",
+    description="Accepts security event payload, evaluates detection rules, runs ML prediction model, calculates risk score, saves to database, and broadcasts to WebSocket clients.",
 )
 async def create_event(
     event_data: SecurityEventCreate,
@@ -56,7 +58,6 @@ async def create_event(
         else:
             rule_severity = "Low"
         rule_recommendation = f"Investigate triggered rules: {rule_triggered}"
-
 
     # 2. ML Prediction
     ml_result = predict_event(event_dict)
@@ -106,8 +107,16 @@ async def create_event(
             detail=f"Failed to ingest security event: {str(e)}",
         )
 
-    return SecurityEventResponse.model_validate(new_event)
+    response_payload = SecurityEventResponse.model_validate(new_event)
 
+    # 5. Broadcast to connected WebSocket clients after DB commit succeeds
+    try:
+        from app.routes.websocket import broadcast_event
+        await broadcast_event(response_payload.model_dump(mode="json"))
+    except Exception as broadcast_err:
+        logger.error(f"Failed to broadcast ingested event over WebSocket: {broadcast_err}")
+
+    return response_payload
 
 
 @router.get(

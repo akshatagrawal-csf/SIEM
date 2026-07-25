@@ -1,28 +1,50 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, AlertTriangle, Shield } from 'lucide-react';
+import { wsService } from '../services/websocket';
 
 const LiveEventFeed = ({ events = [], maxItems = 15 }) => {
   const [displayEvents, setDisplayEvents] = useState([]);
-  const [eventIndex, setEventIndex] = useState(0);
 
+  // Populate initial events from REST API props
   useEffect(() => {
-    if (!events || events.length === 0) return;
-
-    setDisplayEvents(events.slice(0, Math.min(5, events.length)));
-    setEventIndex(Math.min(5, events.length));
-
-    const interval = setInterval(() => {
+    if (events && events.length > 0) {
       setDisplayEvents(prev => {
-        const nextEvent = events[eventIndex % events.length];
-        const newEvent = { ...nextEvent, _id: Date.now() };
-        const newFeed = [newEvent, ...prev].slice(0, maxItems);
-        return newFeed;
+        if (prev.length === 0) {
+          return events.slice(0, 50).map(e => ({
+            ...e,
+            _id: e._id || e.id || `${Date.now()}-${Math.random()}`
+          }));
+        }
+        return prev;
       });
-      setEventIndex(prev => prev + 1);
-    }, 3000);
+    }
+  }, [events]);
 
-    return () => clearInterval(interval);
-  }, [events, eventIndex, maxItems]);
+  // Connect to singleton wsService and subscribe to live telemetry stream
+  useEffect(() => {
+    wsService.connect();
+
+    const unsubscribe = wsService.subscribe((newEvent) => {
+      if (!newEvent || typeof newEvent !== 'object') return;
+
+      setDisplayEvents(prev => {
+        const newId = newEvent.id || newEvent._id;
+        const exists = prev.some(e => (newId && (e.id === newId || e._id === newId)));
+        if (exists) return prev;
+
+        const eventWithId = {
+          ...newEvent,
+          _id: newId || `${Date.now()}-${Math.random()}`
+        };
+
+        return [eventWithId, ...prev].slice(0, 50);
+      });
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
 
   const getSeverityColor = (severity) => {
     switch(severity?.toLowerCase()) {
@@ -43,9 +65,9 @@ const LiveEventFeed = ({ events = [], maxItems = 15 }) => {
 
   return (
     <div className="flex flex-col gap-2.5 font-mono text-xs">
-      {displayEvents.map((evt) => (
+      {displayEvents.slice(0, maxItems).map((evt, idx) => (
         <div 
-          key={evt._id || evt.id || Math.random()} 
+          key={evt._id || evt.id || `evt-${idx}`} 
           className="flex items-center gap-3 p-3 rounded-xl bg-siem-bg/70 border border-siem-border hover:border-siem-cyan/30 transition-all"
           style={{ borderLeft: `3px solid ${getSeverityColor(evt.severity)}` }}
         >

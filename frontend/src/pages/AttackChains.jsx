@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Network, ShieldAlert, Activity, GitBranch, RefreshCw, Lock, CheckCircle, AlertTriangle, X } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Network, ShieldAlert, Activity, GitBranch, RefreshCw, Lock, CheckCircle, AlertCircle, X } from 'lucide-react';
 import { api } from '../services/api';
 import SeverityBadge from '../components/SeverityBadge';
 import AttackChainGraph from '../components/AttackChainGraph';
@@ -8,60 +8,114 @@ export default function AttackChains() {
   const [chains, setChains] = useState([]);
   const [selectedChain, setSelectedChain] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [correlateLoading, setCorrelateLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const data = await api.getAttackChains();
-        setChains(data.chains || []);
-        if (data.chains && data.chains.length > 0) {
-          setSelectedChain(data.chains[0]);
-        }
-      } catch (error) {
-        console.error("Error fetching attack chains:", error);
-      } finally {
-        setLoading(false);
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.getAttackChains();
+      const list = data?.chains || (Array.isArray(data) ? data : []);
+      setChains(list);
+      if (list.length > 0) {
+        setSelectedChain(prev => {
+          if (prev) {
+            const found = list.find(c => c.id === prev.id);
+            if (found) return found;
+          }
+          return list[0];
+        });
+      } else {
+        setSelectedChain(null);
       }
-    };
-    fetchData();
+    } catch (err) {
+      console.error("Error fetching attack chains:", err);
+      setError(err?.message || "Failed to load attack chains from server.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleAction = (chainId, newStatus, actionName) => {
-    setChains(prev =>
-      prev.map(c => (c.id === chainId ? { ...c, status: newStatus } : c))
-    );
-    if (selectedChain && selectedChain.id === chainId) {
-      setSelectedChain(prev => ({ ...prev, status: newStatus }));
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const handleCorrelate = async () => {
+    setCorrelateLoading(true);
+    try {
+      await api.correlateAttackChains();
+      setToastMessage("[SUCCESS] Attack chain correlation engine executed successfully");
+      setTimeout(() => setToastMessage(''), 4000);
+      await fetchData();
+    } catch (err) {
+      console.error("Error correlating attack chains:", err);
+      setToastMessage(`[ERROR] Correlation failed: ${err?.response?.data?.detail || err?.message}`);
+    } finally {
+      setCorrelateLoading(false);
     }
-    setToastMessage(`[ACTION EXECUTION] ${actionName} initiated for chain #${chainId}`);
-    setTimeout(() => setToastMessage(''), 3000);
+  };
+
+  const handleAction = async (chainId, newStatus, actionName) => {
+    try {
+      setToastMessage(`[ACTION] Updating attack chain #${chainId} status to ${newStatus}...`);
+      await api.updateAttackChainStatus(chainId, newStatus);
+      setToastMessage(`[SUCCESS] ${actionName} applied for chain #${chainId}`);
+      setTimeout(() => setToastMessage(''), 4000);
+      await fetchData();
+    } catch (err) {
+      console.error(`Failed to update status for chain ${chainId}:`, err);
+      setToastMessage(`[ERROR] Status update failed: ${err?.response?.data?.detail || err?.message}`);
+    }
   };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <RefreshCw className="w-6 h-6 text-blue-500 animate-spin" />
+      <div className="flex flex-col items-center justify-center h-96 gap-3">
+        <RefreshCw className="w-8 h-8 text-blue-500 animate-spin" />
+        <p className="text-sm font-mono text-siem-muted">Connecting to attack chain correlation graph...</p>
       </div>
     );
   }
 
   const totalChains = chains.length;
   const criticalChains = chains.filter(c => c.severity?.toLowerCase() === 'critical').length;
-  const avgRisk = chains.length > 0 ? Math.round(chains.reduce((acc, c) => acc + c.risk_score, 0) / chains.length) : 0;
+  const avgRisk = chains.length > 0 ? Math.round(chains.reduce((acc, c) => acc + (c.risk_score || 0), 0) / chains.length) : 0;
   const totalStages = chains.reduce((acc, c) => acc + (c.stages ? c.stages.length : 0), 0);
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <header className="flex justify-between items-center">
+      <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-white tracking-tight">
             Attack-Chain Correlation Visualizer
           </h1>
-          <p className="text-xs text-siem-muted mt-1">
+          <p className="text-xs text-siem-muted mt-1 font-mono">
             Multi-stage APT threat reconstruction & progression timeline
           </p>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleCorrelate}
+            disabled={correlateLoading}
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded text-xs font-mono font-bold bg-blue-500/10 text-blue-400 border border-blue-500/30 hover:bg-blue-500/20 transition-colors disabled:opacity-50"
+          >
+            {correlateLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <GitBranch className="w-3.5 h-3.5" />}
+            <span>Correlate Chains</span>
+          </button>
+
+          <button
+            onClick={fetchData}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-mono bg-siem-card hover:bg-siem-secondary border border-siem-border text-siem-muted hover:text-white transition-all"
+            title="Refresh Attack Chains"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Refresh</span>
+          </button>
         </div>
       </header>
 
@@ -71,6 +125,22 @@ export default function AttackChains() {
           <span>{toastMessage}</span>
           <button onClick={() => setToastMessage('')} className="text-blue-400 hover:text-white">
             <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Error state */}
+      {error && (
+        <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-lg flex items-center justify-between text-xs font-mono text-red-400">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            onClick={fetchData}
+            className="px-3 py-1 rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 transition-colors"
+          >
+            Retry
           </button>
         </div>
       )}
@@ -131,6 +201,11 @@ export default function AttackChains() {
                 </div>
               );
             })}
+            {chains.length === 0 && (
+              <div className="text-xs font-mono text-siem-muted text-center p-8 glass-panel rounded-lg border border-siem-border">
+                No active attack chains detected.
+              </div>
+            )}
           </div>
         </div>
 
@@ -195,7 +270,7 @@ export default function AttackChains() {
                       <span className="font-bold text-sm text-white">{stage.type}</span>
                       <SeverityBadge severity={stage.severity} />
                     </div>
-                    <p className="font-mono text-xs text-siem-muted mb-2">{new Date(stage.timestamp).toLocaleString()}</p>
+                    <p className="font-mono text-xs text-siem-muted mb-2">{stage.timestamp ? new Date(stage.timestamp).toLocaleString() : 'N/A'}</p>
                     <p className="text-xs text-siem-secondaryText">{stage.description}</p>
                   </div>
                 </div>

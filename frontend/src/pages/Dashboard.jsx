@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { ShieldAlert, Activity, Globe, Shield, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { ShieldAlert, Activity, Globe, Shield, RefreshCw, AlertCircle } from 'lucide-react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, AreaChart, Area, XAxis, YAxis,
   CartesianGrid, Tooltip as RechartsTooltip
 } from 'recharts';
 import { api } from '../services/api';
+import { wsService } from '../services/websocket';
 import LiveEventFeed from '../components/LiveEventFeed';
 
 const CustomTooltip = ({ active, payload, label }) => {
@@ -34,43 +34,110 @@ const SEVERITY_COLORS = {
 
 export default function Dashboard() {
   const [events, setEvents] = useState([]);
+  const [eventStats, setEventStats] = useState(null);
+  const [riskSummary, setRiskSummary] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const eventsData = await api.getEvents();
-        setEvents(eventsData || []);
-      } catch (error) {
-        console.error("Error fetching events:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
+  const fetchDashboardData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [eventsRes, statsRes, riskRes] = await Promise.all([
+        api.getEvents(),
+        api.getEventStats(),
+        api.getRiskSummary()
+      ]);
+      setEvents(eventsRes || []);
+      setEventStats(statsRes || null);
+      setRiskSummary(riskRes || null);
+    } catch (err) {
+      console.error("Error fetching dashboard telemetry:", err);
+      setError(err?.message || "Failed to connect to backend telemetry service.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const totalEvents = events.length;
-  const criticalIncidents = events.filter(e => e.severity === 'Critical').length;
-  const uniqueMaliciousIps = new Set(events.filter(e => e.risk_score > 70).map(e => e.source_ip)).size;
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
+
+  // Connect to singleton wsService and subscribe to streaming events to update KPIs in real time
+  useEffect(() => {
+    wsService.connect();
+
+    const unsubscribe = wsService.subscribe((newEvent) => {
+      if (!newEvent || typeof newEvent !== 'object') return;
+
+      setEvents(prevEvents => {
+        const newId = newEvent.id || newEvent._id;
+        const exists = prevEvents.some(e => (newId && (e.id === newId || e._id === newId)));
+        if (exists) return prevEvents;
+
+        const eventWithId = {
+          ...newEvent,
+          _id: newId || `${Date.now()}-${Math.random()}`
+        };
+
+        return [eventWithId, ...prevEvents].slice(0, 200);
+      });
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
+  const totalEvents = eventStats?.total_events ?? events.length;
+  const criticalIncidents = riskSummary?.critical_event_count ?? events.filter(e => e.severity === 'Critical').length;
+  const uniqueMaliciousIps = new Set(events.filter(e => (e.risk_score || 0) > 70).map(e => e.source_ip).filter(Boolean)).size;
   const mlDetections = events.filter(e => e.ml_prediction === 'malicious').length;
 
-  const severityData = Object.entries(
-    events.reduce((acc, curr) => {
-      acc[curr.severity] = (acc[curr.severity] || 0) + 1;
-      return acc;
-    }, {})
-  ).map(([name, value]) => ({ name, value }));
+  const severityData = eventStats?.by_severity
+    ? Object.entries(eventStats.by_severity).map(([name, value]) => ({ name, value }))
+    : Object.entries(
+        events.reduce((acc, curr) => {
+          acc[curr.severity] = (acc[curr.severity] || 0) + 1;
+          return acc;
+        }, {})
+      ).map(([name, value]) => ({ name, value }));
 
-  const timelineData = events.slice(-30).map((_, i) => ({
-    time: `Day ${i + 1}`,
-    count: Math.floor(Math.random() * 45) + 15
-  }));
+  const timelineData = (() => {
+    if (!events || events.length === 0) return [];
+    const dateMap = {};
+    events.forEach(e => {
+      const d = e.timestamp
+        ? new Date(e.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' })
+        : 'Recent';
+      dateMap[d] = (dateMap[d] || 0) + 1;
+    });
+    return Object.entries(dateMap).map(([time, count]) => ({ time, count }));
+  })();
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <RefreshCw className="w-6 h-6 text-siem-cyan animate-spin" />
+      <div className="flex flex-col items-center justify-center h-96 gap-3">
+        <RefreshCw className="w-8 h-8 text-siem-cyan animate-spin" />
+        <p className="text-sm font-mono text-siem-muted">Connecting to live SOC telemetry stream...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-96 gap-4 p-6 glass-panel rounded-lg border border-red-500/30">
+        <AlertCircle className="w-12 h-12 text-red-400" />
+        <div className="text-center">
+          <h3 className="text-lg font-semibold text-white">Telemetry Connection Failed</h3>
+          <p className="text-xs text-siem-muted mt-1 max-w-md">{error}</p>
+        </div>
+        <button
+          onClick={fetchDashboardData}
+          className="flex items-center gap-2 px-4 py-2 rounded bg-siem-cyan/20 text-siem-cyan border border-siem-cyan/40 hover:bg-siem-cyan/30 text-xs font-mono font-bold transition-all"
+        >
+          <RefreshCw className="w-3.5 h-3.5" /> Retry Connection
+        </button>
       </div>
     );
   }
@@ -87,15 +154,23 @@ export default function Dashboard() {
             Real-time Security Operations Center Overview
           </p>
         </div>
+        <button
+          onClick={fetchDashboardData}
+          className="flex items-center gap-2 px-3 py-1.5 rounded text-xs font-mono bg-siem-card hover:bg-siem-secondary border border-siem-border text-siem-muted hover:text-white transition-all"
+          title="Refresh Telemetry Data"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>Refresh</span>
+        </button>
       </header>
 
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {[
-          { title: "Total Events Ingested", value: totalEvents.toLocaleString(), icon: Activity, color: "text-blue-500", change: "+12.5%" },
-          { title: "Critical Anomalies", value: criticalIncidents.toLocaleString(), icon: ShieldAlert, color: "text-red-500", change: "-3.2%" },
-          { title: "Hostile IP Sources", value: uniqueMaliciousIps.toLocaleString(), icon: Globe, color: "text-amber-500", change: "+8.1%" },
-          { title: "ML Model Detections", value: mlDetections.toLocaleString(), icon: Shield, color: "text-indigo-500", change: "+15.3%" }
+          { title: "Total Events Ingested", value: totalEvents.toLocaleString(), icon: Activity, color: "text-blue-500", change: riskSummary ? `${riskSummary.total_events_evaluated} evaluated` : "Live telemetry" },
+          { title: "Critical Anomalies", value: criticalIncidents.toLocaleString(), icon: ShieldAlert, color: "text-red-500", change: riskSummary?.risk_level ? riskSummary.risk_level : "Severity Critical" },
+          { title: "Hostile IP Sources", value: uniqueMaliciousIps.toLocaleString(), icon: Globe, color: "text-amber-500", change: "High Risk IPs (>70)" },
+          { title: "ML Model Detections", value: mlDetections.toLocaleString(), icon: Shield, color: "text-indigo-500", change: "Automated ML alerts" }
         ].map((kpi, i) => (
           <div
             key={i}
@@ -105,7 +180,7 @@ export default function Dashboard() {
               <div className="min-w-0 flex-1 pr-1">
                 <p className="text-siem-muted text-[11px] font-mono font-medium tracking-wide uppercase truncate" title={kpi.title}>{kpi.title}</p>
                 <h3 className="font-bold text-white mt-1.5 tracking-tight break-all truncate text-lg sm:text-xl lg:text-2xl" title={kpi.value}>{kpi.value}</h3>
-                <span className="text-[11px] text-emerald-500 font-medium mt-1 inline-block">{kpi.change} vs last cycle</span>
+                <span className="text-[11px] text-emerald-500 font-medium mt-1 inline-block">{kpi.change}</span>
               </div>
               <div className="p-2.5 rounded-md bg-siem-secondary border border-siem-border shrink-0">
                 <kpi.icon className={`w-5 h-5 ${kpi.color}`} />
@@ -173,7 +248,7 @@ export default function Dashboard() {
         <div className="flex justify-between items-center mb-4">
           <div>
             <h3 className="font-semibold text-base text-white">Security Events Timeline</h3>
-            <p className="text-xs text-siem-muted">30-day aggregate threat velocity trend</p>
+            <p className="text-xs text-siem-muted">Telemetry velocity trend by timestamp</p>
           </div>
         </div>
         <div className="h-72">
