@@ -344,3 +344,12 @@ backend/
 
 ## 📄 License
 Educational — IBM SkillsBuild Program
+
+
+## Sprint 3 (SOC Operations) Additions
+
+- **Detection Rules Engine**: A dynamic, JSON-based execution engine that evaluates incoming SecurityEvent payloads in real-time.
+- **Rule Simulation Engine**: /api/rules/test endpoint to safely sandbox and dry-run rule logic without database persistence.
+- **Execution Analytics**: Immutable audit logging and performance metrics (match rates, execution times) for all rule evaluations.
+- **Alert Lifecycle**: Full state-machine management (New, Investigating, Closed) with assignment and auditing capabilities.
+- **Domain-Driven Restructure**: Refactored monolithic ORM models and Pydantic schemas into scalable domain packages.

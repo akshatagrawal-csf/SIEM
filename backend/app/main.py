@@ -93,13 +93,16 @@ async def health_check():
 
 # ── Register Route Modules ──────────────────────────────
 
-# Member 2: Auth, Events, Threats, WebSocket
-from app.routes import auth_routes, event_routes, threat_routes, websocket
+# Member 2: Auth, Events, Threats, WebSocket, Alerts
+from app.routes import auth_routes, event_routes, threat_routes, websocket, alert_routes, rule_routes
 
 app.include_router(auth_routes.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(event_routes.router, prefix="/api/events", tags=["Events"])
+app.include_router(alert_routes.router, prefix="/api/alerts", tags=["Alerts"])
+app.include_router(rule_routes.router, prefix="/api/rules", tags=["Detection Rules"])
 app.include_router(threat_routes.router, prefix="/api/threats", tags=["Threats"])
 app.include_router(websocket.router, prefix="/ws", tags=["WebSocket"])
+
 
 # Member 3: ML Models & Risk Scores
 from app.routes import ml_routes, risk_routes

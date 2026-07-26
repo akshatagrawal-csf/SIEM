@@ -21,6 +21,7 @@ from app.auth import get_current_user, require_role
 from app.services.rule_engine import evaluate_event
 from app.services.ml_service import predict_event
 from app.services.risk_scoring import calculate_risk_score
+from app.services.alert_engine import create_or_dedup_alert
 
 router = APIRouter()
 logger = logging.getLogger("siem.events")
@@ -109,6 +110,37 @@ async def create_event(
         )
 
     response_payload = SecurityEventResponse.model_validate(new_event)
+
+    # 4.5 Auto-generate Alert if Severity is High or Critical (Legacy Logic)
+    if new_event.severity in ["High", "Critical"]:
+        try:
+            alert_title = f"{new_event.label or new_event.event_type} detected"
+            await create_or_dedup_alert(
+                session=db,
+                title=alert_title,
+                description=f"Auto-generated alert from event #{new_event.id}: {new_event.recommendation or ''}",
+                severity=new_event.severity,
+                priority="P1" if new_event.severity == "Critical" else "P2",
+                source="rule",
+                event_id=new_event.id,
+                source_ip=new_event.source_ip,
+                destination_ip=new_event.destination_ip,
+            )
+            await db.commit()
+            # We don't necessarily need to broadcast the alert here because the frontend might fetch it,
+            # but we can optionally broadcast "NEW_ALERT". Let's broadcast the event for now.
+        except Exception as alert_err:
+            logger.error(f"Failed to auto-generate alert: {alert_err}")
+            await db.rollback()
+
+    # 4.6 Evaluate Dynamic Detection Rules (Phase 2)
+    try:
+        from app.services.rule_execution_engine import execute_rules_for_event
+        await execute_rules_for_event(session=db, event=new_event)
+    except Exception as exec_err:
+        logger.error(f"Detection Rule Execution Engine failed: {exec_err}")
+        # Not rolling back the event creation since the engine handles its own commits/rollbacks internally
+        # but preventing an engine failure from killing the pipeline.
 
     # 5. Broadcast to connected WebSocket clients after DB commit succeeds
     try:
