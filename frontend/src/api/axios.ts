@@ -2,7 +2,10 @@ import axios from 'axios';
 import { useAuthStore } from '@/store/useAuthStore';
 
 // Access environment variable or default to localhost
-const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+let baseURL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? '' : 'http://localhost:8000');
+if (baseURL.endsWith('/api')) {
+  baseURL = baseURL.slice(0, -4);
+}
 
 export const api = axios.create({
   baseURL,
