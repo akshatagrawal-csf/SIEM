@@ -7,8 +7,9 @@ import { Dashboard } from "@/pages/Dashboard/Dashboard";
 import { AlertsList } from "@/pages/Alerts/AlertsList";
 import { AlertDetails } from "@/pages/Alerts/AlertDetails";
 import { RulesList } from "@/pages/Rules/RulesList";
+import { AnalyticsPage } from "@/pages/Analytics/AnalyticsPage";
 import { 
-  Analytics, Hunting, Incidents, Settings, NotFound 
+  Hunting, Incidents, Settings, NotFound 
 } from "@/pages/Placeholders";
 
 const router = createBrowserRouter([
@@ -33,7 +34,7 @@ const router = createBrowserRouter([
       { path: "alerts", element: <AlertsList /> },
       { path: "alerts/:id", element: <AlertDetails /> },
       { path: "rules", element: <RulesList /> },
-      { path: "analytics", element: <Analytics /> },
+      { path: "analytics", element: <AnalyticsPage /> },
       { path: "hunting", element: <Hunting /> },
       { path: "incidents", element: <Incidents /> },
       { path: "settings", element: <Settings /> },

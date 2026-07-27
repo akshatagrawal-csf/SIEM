@@ -25,11 +25,13 @@ const ruleSchema = z.object({
 
 type RuleFormValues = z.infer<typeof ruleSchema>;
 
+import type { DetectionRule } from "@/api/rules";
+
 interface RuleFormModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  initialData?: any;
-  onSubmit: (data: any) => Promise<void>;
+  initialData?: DetectionRule | null;
+  onSubmit: (data: Partial<DetectionRule>) => Promise<void>;
 }
 
 export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: RuleFormModalProps) {
@@ -54,12 +56,12 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
       setJsonError(null);
       if (initialData) {
         form.reset({
-          name: initialData.name,
-          description: initialData.description || "",
-          enabled: initialData.enabled,
-          severity: initialData.severity,
-          priority: initialData.priority,
-          category: initialData.category || "",
+          name: String(initialData.name || ""),
+          description: String(initialData.description || ""),
+          enabled: Boolean(initialData.enabled),
+          severity: initialData.severity as "Critical" | "High" | "Medium" | "Low" | "Informational",
+          priority: initialData.priority as "P1" | "P2" | "P3" | "P4" | "P5",
+          category: String(initialData.category || ""),
           conditionsJson: initialData.conditions ? JSON.stringify(initialData.conditions, null, 2) : '{\n  "type": "AND",\n  "parameters": []\n}',
         });
       } else {
@@ -81,8 +83,8 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
     let parsedConditions;
     try {
       parsedConditions = JSON.parse(values.conditionsJson);
-    } catch (e: any) {
-      setJsonError(`Invalid JSON: ${e.message}`);
+    } catch (e: unknown) {
+      setJsonError(`Invalid JSON: ${(e as Error).message}`);
       return;
     }
 
@@ -98,8 +100,9 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
         conditions: parsedConditions,
       });
       onOpenChange(false);
-    } catch (e: any) {
-      setJsonError(e.response?.data?.detail || "An error occurred while saving the rule.");
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { detail?: string } } };
+      setJsonError(err.response?.data?.detail || "An error occurred while saving the rule.");
     } finally {
       setIsSubmitting(false);
     }
@@ -117,12 +120,12 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
           </DialogDescription>
         </DialogHeader>
 
-        <Form {...(form as any)}>
-          <form onSubmit={form.handleSubmit(handleSubmit as any)} className="space-y-6 mt-4">
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6 mt-4">
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <FormField
-                control={form.control as any}
+                control={form.control}
                 name="name"
                 render={({ field }) => (
                   <FormItem>
@@ -136,7 +139,7 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
               />
 
               <FormField
-                control={form.control as any}
+                control={form.control}
                 name="category"
                 render={({ field }) => (
                   <FormItem>
@@ -166,7 +169,7 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <FormField
-                control={form.control as any}
+                control={form.control}
                 name="severity"
                 render={({ field }) => (
                   <FormItem>
@@ -187,7 +190,7 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
               />
 
               <FormField
-                control={form.control as any}
+                control={form.control}
                 name="priority"
                 render={({ field }) => (
                   <FormItem>
@@ -208,7 +211,7 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
               />
 
               <FormField
-                control={form.control as any}
+                control={form.control}
                 name="enabled"
                 render={({ field }) => (
                   <FormItem className="flex flex-col justify-center h-full pt-4">

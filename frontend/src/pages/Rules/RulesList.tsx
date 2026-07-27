@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useRulesQuery, useDeleteRule, useUpdateRule, useCreateRule } from "@/hooks/useRules";
+import type { DetectionRule } from "@/api/rules";
 import { PageHeader } from "@/components/ui-custom/PageHeader";
 import { RulesTable } from "./RulesTable";
 import { SearchBox } from "@/components/ui-custom/SearchBox";
@@ -45,10 +46,10 @@ export function RulesList() {
   });
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingRule, setEditingRule] = useState<any>(null);
+  const [editingRule, setEditingRule] = useState<DetectionRule | null>(null);
   
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [deletingRule, setDeletingRule] = useState<any>(null);
+  const [deletingRule, setDeletingRule] = useState<DetectionRule | null>(null);
 
   const [togglingRuleId, setTogglingRuleId] = useState<string | number | null>(null);
 
@@ -61,12 +62,12 @@ export function RulesList() {
     setIsModalOpen(true);
   };
 
-  const handleEdit = (rule: any) => {
+  const handleEdit = (rule: DetectionRule) => {
     setEditingRule(rule);
     setIsModalOpen(true);
   };
 
-  const handleDeleteRequest = (rule: any) => {
+  const handleDeleteRequest = (rule: DetectionRule) => {
     setDeletingRule(rule);
     setIsDeleteOpen(true);
   };
@@ -78,7 +79,7 @@ export function RulesList() {
     setDeletingRule(null);
   };
 
-  const handleToggleStatus = async (rule: any) => {
+  const handleToggleStatus = async (rule: DetectionRule) => {
     setTogglingRuleId(rule.id);
     try {
       await updateRule.mutateAsync({ id: rule.id, data: { enabled: !rule.enabled } });
@@ -87,7 +88,7 @@ export function RulesList() {
     }
   };
 
-  const handleFormSubmit = async (data: any) => {
+  const handleFormSubmit = async (data: Record<string, unknown>) => {
     if (editingRule) {
       await updateRule.mutateAsync({ id: editingRule.id, data });
     } else {

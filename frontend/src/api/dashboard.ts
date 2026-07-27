@@ -17,7 +17,7 @@ export const fetchRuleStats = async () => {
 
 export const fetchRiskScore = async () => {
   try {
-    const response = await api.get("/api/risk/summary");
+    const response = await api.get("/api/risk-scores/summary");
     return response.data;
   } catch (error) {
     // Graceful fallback if endpoint doesn't exist

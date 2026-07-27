@@ -265,7 +265,7 @@ async def create_rule(
     await db.refresh(rule)
     return rule
 
-@router.patch(
+@router.put(
     "/{rule_id}", 
     response_model=DetectionRuleResponse,
     summary="Update Detection Rule",

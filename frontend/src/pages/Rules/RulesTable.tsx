@@ -1,12 +1,13 @@
 import { format } from "date-fns";
+import type { DetectionRule } from "@/api/rules";
 import { Edit, Trash2, Power, PowerOff, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface RulesTableProps {
-  rules: any[];
-  onEdit: (rule: any) => void;
-  onDelete: (rule: any) => void;
-  onToggleStatus: (rule: any) => void;
+  rules: DetectionRule[];
+  onEdit: (rule: DetectionRule) => void;
+  onDelete: (rule: DetectionRule) => void;
+  onToggleStatus: (rule: DetectionRule) => void;
   isTogglingId?: string | number | null;
 }
 

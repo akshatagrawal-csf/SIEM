@@ -1,5 +1,18 @@
 import { api } from "./axios";
 
+export interface DetectionRule {
+  id: number;
+  name: string;
+  description?: string;
+  enabled: boolean;
+  severity: "Critical" | "High" | "Medium" | "Low" | "Informational";
+  priority: "P1" | "P2" | "P3" | "P4" | "P5";
+  category?: string;
+  conditions: any;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface RuleFilters {
   enabled?: boolean | string;
   severity?: string;
@@ -40,7 +53,7 @@ export const createRule = async (data: any) => {
 };
 
 export const updateRule = async ({ id, data }: { id: number | string; data: any }) => {
-  const response = await api.patch(`/api/rules/${id}`, data);
+  const response = await api.put(`/api/rules/${id}`, data);
   return response.data;
 };
 
