@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, AlertTriangle, ShieldAlert, Activity, ShieldHalf, LayoutList, Settings } from "lucide-react";
+import { LayoutDashboard, AlertTriangle, ShieldAlert, Activity, ShieldHalf, LayoutList, Settings, Link2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navigation = [
@@ -7,6 +7,7 @@ const navigation = [
   { name: "Alerts", href: "/dashboard/alerts", icon: AlertTriangle },
   { name: "Detection Rules", href: "/dashboard/rules", icon: ShieldAlert },
   { name: "Rule Analytics", href: "/dashboard/analytics", icon: Activity },
+  { name: "Attack Chains", href: "/dashboard/analytics/attack-chains", icon: Link2 },
   { name: "Threat Hunting", href: "/dashboard/hunting", icon: ShieldHalf },
   { name: "Incidents", href: "/dashboard/incidents", icon: LayoutList },
   { name: "Settings", href: "/dashboard/settings", icon: Settings },

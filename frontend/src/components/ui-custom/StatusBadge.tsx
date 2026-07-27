@@ -13,6 +13,8 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
     Investigating: "bg-purple-100 text-purple-800 border-purple-300",
     Resolved: "bg-green-100 text-green-800 border-green-300",
     Closed: "bg-gray-100 text-gray-800 border-gray-300",
+    Active: "bg-red-100 text-red-800 border-red-300",
+    Completed: "bg-indigo-100 text-indigo-800 border-indigo-300",
     Unavailable: "bg-zinc-100 text-zinc-600 border-zinc-300",
   };
 
