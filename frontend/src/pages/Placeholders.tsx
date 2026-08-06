@@ -46,17 +46,6 @@ export function Hunting() {
   );
 }
 
-export function Incidents() {
-  return (
-    <div>
-      <PageHeader title="Incidents" description="Case management and escalations" />
-      <div className="flex h-64 items-center justify-center rounded-lg border border-dashed shadow-sm">
-        <p className="text-muted-foreground">Incident timeline goes here</p>
-      </div>
-    </div>
-  );
-}
-
 export function Settings() {
   return (
     <div>
