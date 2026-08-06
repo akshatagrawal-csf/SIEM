@@ -8,6 +8,7 @@ class RuleExecutionHistory(Base):
     __tablename__ = "rule_execution_history"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    org_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
     rule_id = Column(Integer, ForeignKey("detection_rules.id"), nullable=False, index=True)
     event_id = Column(Integer, ForeignKey("security_events.id"), nullable=False, index=True)
     

@@ -93,6 +93,21 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token payload missing 'sub' claim",
         )
+    if payload.get("user_id") is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token payload missing 'user_id' claim",
+        )
+    if payload.get("org_id") is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token payload missing 'org_id' claim. Organization membership required.",
+        )
+    if payload.get("role") is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token payload missing 'role' claim",
+        )
     return payload
 
 

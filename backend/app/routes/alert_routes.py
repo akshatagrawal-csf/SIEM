@@ -33,7 +33,7 @@ async def list_alerts(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    query = select(Alert).order_by(desc(Alert.created_at))
+    query = select(Alert).where(Alert.org_id == current_user["org_id"]).order_by(desc(Alert.created_at))
     
     if status:
         query = query.where(Alert.status == status)
@@ -79,15 +79,16 @@ async def get_alert_stats(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
+    org_filter = Alert.org_id == current_user["org_id"]
     # Get total
-    total = await db.scalar(select(func.count(Alert.id))) or 0
+    total = await db.scalar(select(func.count(Alert.id)).where(org_filter)) or 0
     
     # Get status counts
-    status_query = await db.execute(select(Alert.status, func.count(Alert.id)).group_by(Alert.status))
+    status_query = await db.execute(select(Alert.status, func.count(Alert.id)).where(org_filter).group_by(Alert.status))
     status_counts = dict(status_query.all())
     
     # Get severity counts
-    sev_query = await db.execute(select(Alert.severity, func.count(Alert.id)).group_by(Alert.severity))
+    sev_query = await db.execute(select(Alert.severity, func.count(Alert.id)).where(org_filter).group_by(Alert.severity))
     sev_counts = dict(sev_query.all())
     
     return AlertStatsResponse(
@@ -109,7 +110,7 @@ async def get_alert_detail(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    alert = await get_alert(db, alert_id)
+    alert = await get_alert(db, alert_id, current_user["org_id"])
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
         
@@ -158,6 +159,7 @@ async def create_alert(
 ):
     alert = await create_or_dedup_alert(
         session=db,
+        org_id=current_user["org_id"],
         title=data.title,
         description=data.description,
         severity=data.severity,
@@ -169,7 +171,7 @@ async def create_alert(
     )
     await db.commit()
     await db.refresh(alert)
-    await broadcast_event({"type": "NEW_ALERT", "data": alert.id})
+    await broadcast_event({"type": "NEW_ALERT", "data": alert.id}, org_id=current_user["org_id"])
     return alert
 
 @router.patch("/{alert_id}", response_model=AlertResponse)
@@ -179,7 +181,7 @@ async def update_alert(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    alert = await get_alert(db, alert_id)
+    alert = await get_alert(db, alert_id, current_user["org_id"])
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
         
@@ -192,7 +194,7 @@ async def update_alert(
         
     await db.commit()
     await db.refresh(alert)
-    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id})
+    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id}, org_id=current_user["org_id"])
     return alert
 
 @router.post("/{alert_id}/acknowledge", response_model=AlertResponse)
@@ -201,14 +203,14 @@ async def acknowledge_alert(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    alert = await get_alert(db, alert_id)
+    alert = await get_alert(db, alert_id, current_user["org_id"])
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     
     await change_alert_status(db, alert, "acknowledged", current_user["user_id"])
     await db.commit()
     await db.refresh(alert)
-    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id})
+    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id}, org_id=current_user["org_id"])
     return alert
 
 @router.post("/{alert_id}/assign", response_model=AlertResponse)
@@ -218,7 +220,7 @@ async def assign_alert_endpoint(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("manager", "admin")) # Analysts cannot assign
 ):
-    alert = await get_alert(db, alert_id)
+    alert = await get_alert(db, alert_id, current_user["org_id"])
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
         
@@ -229,7 +231,7 @@ async def assign_alert_endpoint(
     await assign_alert(db, alert, data.user_id, current_user["user_id"])
     await db.commit()
     await db.refresh(alert)
-    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id})
+    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id}, org_id=current_user["org_id"])
     return alert
 
 @router.post("/{alert_id}/escalate", response_model=AlertResponse)
@@ -238,14 +240,14 @@ async def escalate_alert(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    alert = await get_alert(db, alert_id)
+    alert = await get_alert(db, alert_id, current_user["org_id"])
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     
     await change_alert_status(db, alert, "escalated", current_user["user_id"])
     await db.commit()
     await db.refresh(alert)
-    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id})
+    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id}, org_id=current_user["org_id"])
     return alert
 
 @router.post("/{alert_id}/resolve", response_model=AlertResponse)
@@ -254,14 +256,14 @@ async def resolve_alert(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    alert = await get_alert(db, alert_id)
+    alert = await get_alert(db, alert_id, current_user["org_id"])
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     
     await change_alert_status(db, alert, "resolved", current_user["user_id"])
     await db.commit()
     await db.refresh(alert)
-    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id})
+    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id}, org_id=current_user["org_id"])
     return alert
 
 @router.post("/{alert_id}/close", response_model=AlertResponse)
@@ -270,14 +272,14 @@ async def close_alert(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("manager", "admin"))
 ):
-    alert = await get_alert(db, alert_id)
+    alert = await get_alert(db, alert_id, current_user["org_id"])
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     
     await change_alert_status(db, alert, "closed", current_user["user_id"])
     await db.commit()
     await db.refresh(alert)
-    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id})
+    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id}, org_id=current_user["org_id"])
     return alert
 
 @router.get("/{alert_id}/comments", response_model=List[AlertCommentResponse])
@@ -286,6 +288,11 @@ async def get_comments(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
+    # First verify alert belongs to org
+    alert = await get_alert(db, alert_id, current_user["org_id"])
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
     comments_query = await db.execute(
         select(AlertComment, User.username)
         .join(User, AlertComment.author_id == User.id)
@@ -306,18 +313,18 @@ async def create_comment(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    alert = await get_alert(db, alert_id)
+    alert = await get_alert(db, alert_id, current_user["org_id"])
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
-        
+
     comment = await add_alert_comment(db, alert_id, current_user["user_id"], data.content)
     await db.commit()
     await db.refresh(comment)
-    
+
     cdict = comment.__dict__.copy()
     cdict["author_username"] = current_user.get("sub", "unknown")
-    
-    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id})
+
+    await broadcast_event({"type": "ALERT_UPDATED", "data": alert.id}, org_id=current_user["org_id"])
     return AlertCommentResponse(**cdict)
 
 @router.get("/{alert_id}/history", response_model=List[AlertHistoryResponse])
@@ -326,6 +333,11 @@ async def get_history(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
+    # First verify alert belongs to org
+    alert = await get_alert(db, alert_id, current_user["org_id"])
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
     history_query = await db.execute(
         select(AlertHistory, User.username)
         .join(User, AlertHistory.actor_id == User.id, isouter=True)

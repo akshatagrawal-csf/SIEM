@@ -38,6 +38,7 @@ logger = logging.getLogger("siem.events")
 async def create_event(
     event_data: SecurityEventCreate,
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     event_dict = event_data.model_dump()
     if not event_dict.get("timestamp"):
@@ -75,6 +76,7 @@ async def create_event(
 
     # 4. Construct SecurityEvent ORM Instance
     new_event = SecurityEvent(
+        org_id=current_user["org_id"],
         timestamp=event_dict["timestamp"],
         source_ip=event_dict["source_ip"],
         destination_ip=event_dict.get("destination_ip"),
@@ -117,6 +119,7 @@ async def create_event(
             alert_title = f"{new_event.label or new_event.event_type} detected"
             await create_or_dedup_alert(
                 session=db,
+                org_id=new_event.org_id,
                 title=alert_title,
                 description=f"Auto-generated alert from event #{new_event.id}: {new_event.recommendation or ''}",
                 severity=new_event.severity,
@@ -145,7 +148,7 @@ async def create_event(
     # 5. Broadcast to connected WebSocket clients after DB commit succeeds
     try:
         from app.routes.websocket import broadcast_event
-        await broadcast_event(response_payload.model_dump(mode="json"))
+        await broadcast_event(response_payload.model_dump(mode="json"), org_id=current_user["org_id"])
     except Exception as broadcast_err:
         logger.error(f"Failed to broadcast ingested event over WebSocket: {broadcast_err}")
 
@@ -170,9 +173,10 @@ async def get_events(
     date_to: Optional[str] = Query(None, description="End date (ISO 8601)"),
     search: Optional[str] = Query(None, description="Search across username, source_ip, event_type"),
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     # Build filter conditions
-    conditions = []
+    conditions = [SecurityEvent.org_id == current_user["org_id"]]
 
     if severity:
         conditions.append(SecurityEvent.severity == severity)
@@ -242,28 +246,37 @@ async def get_events(
     summary="Event aggregate statistics",
     description="Returns total event count, breakdown by severity, malicious count, and unique source IPs.",
 )
-async def get_event_stats(db: AsyncSession = Depends(get_db)):
+async def get_event_stats(
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    org_filter = SecurityEvent.org_id == current_user["org_id"]
+
     # Total events
-    total_result = await db.execute(select(func.count(SecurityEvent.id)))
+    total_result = await db.execute(select(func.count(SecurityEvent.id)).where(org_filter))
     total_events = total_result.scalar() or 0
 
     # Count by severity
     severity_counts = {}
     for sev in ["Critical", "High", "Medium", "Low"]:
         result = await db.execute(
-            select(func.count(SecurityEvent.id)).where(SecurityEvent.severity == sev)
+            select(func.count(SecurityEvent.id)).where(
+                and_(SecurityEvent.severity == sev, org_filter)
+            )
         )
         severity_counts[sev.lower()] = result.scalar() or 0
 
     # Malicious count (ML prediction)
     mal_result = await db.execute(
-        select(func.count(SecurityEvent.id)).where(SecurityEvent.ml_prediction == "malicious")
+        select(func.count(SecurityEvent.id)).where(
+            and_(SecurityEvent.ml_prediction == "malicious", org_filter)
+        )
     )
     malicious_count = mal_result.scalar() or 0
 
     # Unique source IPs
     ip_result = await db.execute(
-        select(func.count(func.distinct(SecurityEvent.source_ip)))
+        select(func.count(func.distinct(SecurityEvent.source_ip))).where(org_filter)
     )
     unique_ips = ip_result.scalar() or 0
 
@@ -285,9 +298,15 @@ async def get_event_stats(db: AsyncSession = Depends(get_db)):
     summary="Get single event by ID",
     description="Returns full details of a specific security event.",
 )
-async def get_event_by_id(event_id: int, db: AsyncSession = Depends(get_db)):
+async def get_event_by_id(
+    event_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
     result = await db.execute(
-        select(SecurityEvent).where(SecurityEvent.id == event_id)
+        select(SecurityEvent).where(
+            and_(SecurityEvent.id == event_id, SecurityEvent.org_id == current_user["org_id"])
+        )
     )
     event = result.scalar_one_or_none()
 

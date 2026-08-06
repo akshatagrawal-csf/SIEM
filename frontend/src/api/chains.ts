@@ -28,10 +28,17 @@ export interface AttackChainListResponse {
   total: number;
 }
 
+export interface ChainFilterParams {
+  search?: string;
+  severity?: string;
+  status?: string;
+  limit?: number;
+}
+
 export const chainsApi = {
-  getAttackChains: async (limit: number = 50): Promise<AttackChainListResponse> => {
+  getAttackChains: async (params?: ChainFilterParams): Promise<AttackChainListResponse> => {
     const { data } = await api.get<AttackChainListResponse>("/api/attack-chains", {
-      params: { limit },
+      params: { limit: 50, ...params },
     });
     return data;
   },

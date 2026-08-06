@@ -14,7 +14,7 @@ from app.database import get_db
 from app.models import ComplianceViolation, SecurityEvent
 from app.schemas import ComplianceViolationResponse, ComplianceSummaryResponse, ComplianceStatusUpdate
 from app.services.compliance import evaluate_compliance
-from app.auth import require_role
+from app.auth import get_current_user, require_role
 
 router = APIRouter()
 
@@ -31,8 +31,9 @@ async def get_compliance_violations(
     status_filter: Optional[str] = Query(None, alias="status", description="Filter by status: open, investigating, resolved"),
     limit: int = Query(50, ge=1, le=200, description="Max records to return"),
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
-    query = select(ComplianceViolation).order_by(ComplianceViolation.timestamp.desc())
+    query = select(ComplianceViolation).where(ComplianceViolation.org_id == current_user["org_id"]).order_by(ComplianceViolation.timestamp.desc())
     if status_filter:
         query = query.where(ComplianceViolation.status == status_filter.lower())
 
@@ -50,17 +51,26 @@ async def get_compliance_violations(
     summary="Get compliance summary statistics",
     description="Returns aggregate counts of open, investigating, and resolved compliance violations.",
 )
-async def get_compliance_summary(db: AsyncSession = Depends(get_db)):
-    total_res = await db.execute(select(func.count(ComplianceViolation.id)))
+async def get_compliance_summary(
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    org_filter = ComplianceViolation.org_id == current_user["org_id"]
+
+    total_res = await db.execute(select(func.count(ComplianceViolation.id)).where(org_filter))
     total = total_res.scalar() or 0
 
     open_res = await db.execute(
-        select(func.count(ComplianceViolation.id)).where(ComplianceViolation.status == "open")
+        select(func.count(ComplianceViolation.id)).where(
+            ComplianceViolation.status == "open", org_filter
+        )
     )
     open_cnt = open_res.scalar() or 0
 
     inv_res = await db.execute(
-        select(func.count(ComplianceViolation.id)).where(ComplianceViolation.status == "investigating")
+        select(func.count(ComplianceViolation.id)).where(
+            ComplianceViolation.status == "investigating", org_filter
+        )
     )
     inv_cnt = inv_res.scalar() or 0
 
@@ -69,6 +79,7 @@ async def get_compliance_summary(db: AsyncSession = Depends(get_db)):
     # Group by violation type
     type_res = await db.execute(
         select(ComplianceViolation.violation_type, func.count(ComplianceViolation.id))
+        .where(org_filter)
         .group_by(ComplianceViolation.violation_type)
     )
     by_type = dict(type_res.all())
@@ -93,6 +104,7 @@ async def update_compliance_violation_status(
     violation_id: int,
     status_update: ComplianceStatusUpdate,
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     allowed = {"open", "investigating", "resolved"}
     new_status = status_update.status.lower()
@@ -103,7 +115,10 @@ async def update_compliance_violation_status(
         )
 
     result = await db.execute(
-        select(ComplianceViolation).where(ComplianceViolation.id == violation_id)
+        select(ComplianceViolation).where(
+            ComplianceViolation.id == violation_id,
+            ComplianceViolation.org_id == current_user["org_id"]
+        )
     )
     violation = result.scalar_one_or_none()
 
@@ -137,9 +152,15 @@ async def update_compliance_violation_status(
 )
 async def trigger_compliance_evaluation(
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     # Fetch security events
-    evt_res = await db.execute(select(SecurityEvent).order_by(SecurityEvent.timestamp.desc()).limit(200))
+    evt_res = await db.execute(
+        select(SecurityEvent)
+        .where(SecurityEvent.org_id == current_user["org_id"])
+        .order_by(SecurityEvent.timestamp.desc())
+        .limit(200)
+    )
     events = evt_res.scalars().all()
 
     new_violations = []
@@ -154,6 +175,7 @@ async def trigger_compliance_evaluation(
         found_violations = evaluate_compliance(evt_dict)
         for v_data in found_violations:
             viol = ComplianceViolation(
+                org_id=current_user["org_id"],
                 timestamp=evt.timestamp,
                 violation_type=v_data["violation_type"],
                 username=evt.username,

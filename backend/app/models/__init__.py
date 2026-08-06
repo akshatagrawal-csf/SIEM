@@ -34,12 +34,15 @@ class User(Base):
     def __repr__(self):
         return f"<User(id={self.id}, username='{self.username}', role='{self.role}')>"
 
+    memberships = relationship("OrganizationMembership", back_populates="user", cascade="all, delete-orphan")
+
 
 class SecurityEvent(Base):
     """Core security event log entries — the heart of the SIEM."""
     __tablename__ = "security_events"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    org_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
     timestamp = Column(DateTime, nullable=False, index=True)
     source_ip = Column(String(45), nullable=False, index=True)
     destination_ip = Column(String(45))
@@ -82,6 +85,7 @@ class AttackChain(Base):
     __tablename__ = "attack_chains"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    org_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
     name = Column(String(200))
     source_ip = Column(String(45))
     target_system = Column(String(45))
@@ -105,6 +109,7 @@ class AttackChainStage(Base):
     __tablename__ = "attack_chain_stages"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    org_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
     chain_id = Column(Integer, ForeignKey("attack_chains.id"), nullable=False, index=True)
     stage_number = Column(Integer, nullable=False)
     attack_type = Column(String(30))
@@ -126,6 +131,7 @@ class ComplianceViolation(Base):
     __tablename__ = "compliance_violations"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    org_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
     timestamp = Column(DateTime, nullable=False, index=True)
     violation_type = Column(String(50), index=True)
     username = Column(String(100))
@@ -145,6 +151,7 @@ class IncidentRecommendation(Base):
     __tablename__ = "incident_recommendations"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    org_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
     event_id = Column(Integer, ForeignKey("security_events.id"), nullable=True)
     timestamp = Column(DateTime)
     source_ip = Column(String(45))
@@ -187,4 +194,7 @@ from .alert import Alert, AlertComment, AlertHistory
 # ── New Phase 2: Detection Rule Models ──────────────────────
 from .detection_rule import DetectionRule
 from .rule_history import RuleExecutionHistory
+
+# ── New Phase 3: Organization Models ────────────────────────
+from .organization import Organization, OrganizationMembership
 

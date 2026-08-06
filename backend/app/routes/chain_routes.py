@@ -6,15 +6,16 @@ Endpoints:
   GET /api/attack-chains/{id}  → Get single attack chain details with stages
 """
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.database import get_db
+from app.auth import require_role, get_current_user
 from app.models import AttackChain, AttackChainStage, SecurityEvent
 from app.schemas import AttackChainResponse, AttackChainListResponse, AttackChainStatusUpdate
 from app.services.attack_correlation import correlate_events
-from app.auth import require_role
 
 router = APIRouter()
 
@@ -28,15 +29,37 @@ router = APIRouter()
     description="Returns detected multi-stage attack chains with timeline stages.",
 )
 async def get_attack_chains(
-    limit: int = Query(20, ge=1, le=100, description="Max chains to return"),
+    search: Optional[str] = Query(None, description="Search by chain name, source IP, or target"),
+    severity: Optional[str] = Query(None, description="Filter by severity"),
+    status: Optional[str] = Query(None, description="Filter by status (active, contained, resolved)"),
+    limit: int = Query(50, ge=1, le=100, description="Max chains to return"),
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
-    result = await db.execute(
+    query = (
         select(AttackChain)
         .options(selectinload(AttackChain.stages))
-        .order_by(AttackChain.risk_score.desc())
-        .limit(limit)
+        .where(AttackChain.org_id == current_user["org_id"])
     )
+
+    if severity:
+        query = query.where(AttackChain.severity.ilike(severity))
+    if status:
+        query = query.where(AttackChain.status.ilike(status))
+    if search:
+        from sqlalchemy import or_
+        query = query.where(
+            or_(
+                AttackChain.name.ilike(f"%{search}%"),
+                AttackChain.source_ip.ilike(f"%{search}%"),
+                AttackChain.target_system.ilike(f"%{search}%"),
+                AttackChain.username.ilike(f"%{search}%"),
+            )
+        )
+
+    query = query.order_by(AttackChain.risk_score.desc()).limit(limit)
+
+    result = await db.execute(query)
     chains = result.scalars().all()
 
     return AttackChainListResponse(
@@ -52,11 +75,18 @@ async def get_attack_chains(
     summary="Get single attack chain details",
     description="Returns full details of an attack chain including all chronological stages.",
 )
-async def get_attack_chain_by_id(chain_id: int, db: AsyncSession = Depends(get_db)):
+async def get_attack_chain_by_id(
+    chain_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
     result = await db.execute(
         select(AttackChain)
         .options(selectinload(AttackChain.stages))
-        .where(AttackChain.id == chain_id)
+        .where(
+            AttackChain.id == chain_id,
+            AttackChain.org_id == current_user["org_id"]
+        )
     )
     chain = result.scalar_one_or_none()
 
@@ -80,6 +110,7 @@ async def update_attack_chain_status(
     chain_id: int,
     status_update: AttackChainStatusUpdate,
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     allowed_statuses = {"active", "contained", "resolved"}
     new_status = status_update.status.lower()
@@ -92,7 +123,10 @@ async def update_attack_chain_status(
     result = await db.execute(
         select(AttackChain)
         .options(selectinload(AttackChain.stages))
-        .where(AttackChain.id == chain_id)
+        .where(
+            AttackChain.id == chain_id,
+            AttackChain.org_id == current_user["org_id"]
+        )
     )
     chain = result.scalar_one_or_none()
 
@@ -126,11 +160,15 @@ async def update_attack_chain_status(
 )
 async def trigger_correlation(
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     # Fetch non-normal security events
     evt_result = await db.execute(
         select(SecurityEvent)
-        .where(SecurityEvent.label != "Normal")
+        .where(
+            SecurityEvent.label != "Normal",
+            SecurityEvent.org_id == current_user["org_id"]
+        )
         .order_by(SecurityEvent.timestamp.asc())
     )
     events = evt_result.scalars().all()
@@ -155,12 +193,13 @@ async def trigger_correlation(
 
     for chain_data in correlated_chains:
         stages_data = chain_data.pop("stages", [])
-        new_chain = AttackChain(**chain_data)
+        new_chain = AttackChain(org_id=current_user["org_id"], **chain_data)
         db.add(new_chain)
         await db.flush()  # assign id
 
         for stage_info in stages_data:
             stage = AttackChainStage(
+                org_id=current_user["org_id"],
                 chain_id=new_chain.id,
                 stage_number=stage_info["stage_number"],
                 attack_type=stage_info["attack_type"],
@@ -187,7 +226,10 @@ async def trigger_correlation(
         res = await db.execute(
             select(AttackChain)
             .options(selectinload(AttackChain.stages))
-            .where(AttackChain.id.in_(chain_ids))
+            .where(
+                AttackChain.id.in_(chain_ids),
+                AttackChain.org_id == current_user["org_id"]
+            )
         )
         result_chains = res.scalars().all()
 

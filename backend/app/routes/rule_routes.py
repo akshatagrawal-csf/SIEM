@@ -40,7 +40,7 @@ async def list_rules(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    query = select(DetectionRule)
+    query = select(DetectionRule).where(DetectionRule.org_id == current_user["org_id"])
     
     # Filtering
     if enabled is not None:
@@ -97,7 +97,7 @@ async def list_global_history(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    query = select(RuleExecutionHistory).order_by(desc(RuleExecutionHistory.execution_timestamp))
+    query = select(RuleExecutionHistory).where(RuleExecutionHistory.org_id == current_user["org_id"]).order_by(desc(RuleExecutionHistory.execution_timestamp))
     
     if rule_id:
         query = query.where(RuleExecutionHistory.rule_id == rule_id)
@@ -135,7 +135,10 @@ async def list_rule_history(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    query = select(RuleExecutionHistory).where(RuleExecutionHistory.rule_id == rule_id).order_by(desc(RuleExecutionHistory.execution_timestamp))
+    query = select(RuleExecutionHistory).where(
+        RuleExecutionHistory.rule_id == rule_id,
+        RuleExecutionHistory.org_id == current_user["org_id"]
+    ).order_by(desc(RuleExecutionHistory.execution_timestamp))
     
     if status:
         query = query.where(RuleExecutionHistory.status == status)
@@ -164,7 +167,12 @@ async def get_rule_stats(
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
     # Ensure rule exists
-    rule = await db.scalar(select(DetectionRule).where(DetectionRule.id == rule_id))
+    rule = await db.scalar(
+        select(DetectionRule).where(
+            DetectionRule.id == rule_id,
+            DetectionRule.org_id == current_user["org_id"]
+        )
+    )
     if not rule:
         raise HTTPException(status_code=404, detail="Detection rule not found")
 
@@ -212,7 +220,12 @@ async def get_rule(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("analyst", "manager", "admin"))
 ):
-    rule = await db.scalar(select(DetectionRule).where(DetectionRule.id == rule_id))
+    rule = await db.scalar(
+        select(DetectionRule).where(
+            DetectionRule.id == rule_id,
+            DetectionRule.org_id == current_user["org_id"]
+        )
+    )
     if not rule:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -248,8 +261,13 @@ async def create_rule(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("admin"))
 ):
-    # Check for duplicate name
-    existing = await db.scalar(select(DetectionRule).where(DetectionRule.name == rule_in.name))
+    # Check for duplicate name in org
+    existing = await db.scalar(
+        select(DetectionRule).where(
+            DetectionRule.name == rule_in.name,
+            DetectionRule.org_id == current_user["org_id"]
+        )
+    )
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -257,6 +275,7 @@ async def create_rule(
         )
         
     rule = DetectionRule(
+        org_id=current_user["org_id"],
         **rule_in.model_dump(),
         created_by=current_user["user_id"]
     )
@@ -278,7 +297,12 @@ async def update_rule(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(require_role("admin"))
 ):
-    rule = await db.scalar(select(DetectionRule).where(DetectionRule.id == rule_id))
+    rule = await db.scalar(
+        select(DetectionRule).where(
+            DetectionRule.id == rule_id,
+            DetectionRule.org_id == current_user["org_id"]
+        )
+    )
     if not rule:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -289,7 +313,12 @@ async def update_rule(
     
     # If name is being changed, check for duplicates
     if "name" in update_data and update_data["name"] != rule.name:
-        existing = await db.scalar(select(DetectionRule).where(DetectionRule.name == update_data["name"]))
+        existing = await db.scalar(
+            select(DetectionRule).where(
+                DetectionRule.name == update_data["name"],
+                DetectionRule.org_id == current_user["org_id"]
+            )
+        )
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -326,7 +355,12 @@ async def delete_rule(
     Currently, alerts track `rule_id` loosely as an Integer, so a hard delete will
     orphan the rule_id reference but won't cascade delete the alerts themselves.
     """
-    rule = await db.scalar(select(DetectionRule).where(DetectionRule.id == rule_id))
+    rule = await db.scalar(
+        select(DetectionRule).where(
+            DetectionRule.id == rule_id,
+            DetectionRule.org_id == current_user["org_id"]
+        )
+    )
     if not rule:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

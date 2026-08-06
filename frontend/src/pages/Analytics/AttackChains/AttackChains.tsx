@@ -10,17 +10,33 @@ import { ChainList } from "./ChainList";
 import { ChainDetailDrawer } from "./ChainDetailDrawer";
 
 export function AttackChains() {
-  const { data, isLoading, isError, refetch } = useAttackChains(50);
+  const [search, setSearch] = useState("");
+  const [severity, setSeverity] = useState("");
+  const [status, setStatus] = useState("");
+
+  const { data, isLoading, isError, refetch } = useAttackChains({
+    search: search || undefined,
+    severity: severity || undefined,
+    status: status || undefined,
+  });
+
   const [selectedChain, setSelectedChain] = useState<AttackChainResponse | null>(null);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-12 relative">
-      <PageHeader 
-        title="Attack Chains" 
-        description="Visualize multi-stage attacks and correlated security events tracking across the MITRE ATT&CK lifecycle." 
+      <PageHeader
+        title="Attack Chains"
+        description="Visualize multi-stage attacks and correlated security events tracking across the MITRE ATT&CK lifecycle."
       />
 
-      <ChainFilters />
+      <ChainFilters
+        search={search}
+        onSearchChange={setSearch}
+        severity={severity}
+        onSeverityChange={setSeverity}
+        status={status}
+        onStatusChange={setStatus}
+      />
 
       {isLoading ? (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">

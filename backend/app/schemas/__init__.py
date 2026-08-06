@@ -17,7 +17,13 @@ class UserCreate(BaseModel):
     """POST /api/auth/register — request body."""
     username: str = Field(..., min_length=3, max_length=100, examples=["john.doe"])
     password: str = Field(..., min_length=6, max_length=128, examples=["SecureP@ss123"])
-    role: str = Field(default="analyst", examples=["analyst"])
+    role: Optional[str] = Field(
+        None,
+        description="Deprecated – ignored on registration. Kept for backward compatibility.",
+        examples=["analyst"],
+    )
+    org_name: str = Field(..., min_length=3, max_length=100, examples=["Acme Corp"])
+    org_slug: str = Field(..., min_length=3, max_length=100, examples=["acme"])
 
 
 class UserLogin(BaseModel):
@@ -32,6 +38,7 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     username: str
     role: str
+    org_id: int
 
 
 class UserResponse(BaseModel):

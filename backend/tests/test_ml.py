@@ -8,9 +8,7 @@ Tests cover:
   - ML API endpoints (/api/ml/predict, /performance, /feature-importance)
 """
 import pytest
-from httpx import AsyncClient, ASGITransport
 
-from app.main import app
 from ml.feature_engineering import extract_features_single
 from app.services.risk_scoring import calculate_risk_score, get_risk_classification
 from app.services.ml_service import predict_event, get_feature_importances
@@ -91,46 +89,40 @@ def test_feature_importances():
 # ═══════════════════════════════════════════
 
 @pytest.mark.asyncio
-async def test_api_ml_predict():
+async def test_api_ml_predict(auth_client):
     """POST /api/ml/predict should return prediction and risk score."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        resp = await ac.post("/api/ml/predict", json={
-            "source_ip": "45.33.32.156",
-            "destination_ip": "192.168.1.50",
-            "event_type": "login_failure",
-            "failed_attempts": 15,
-            "destination_port": 22,
-            "protocol": "SSH",
-            "country": "RU",
-        })
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "prediction" in data
-        assert "confidence" in data
-        assert "risk_score" in data
-        assert data["prediction"] in ("malicious", "normal")
+    resp = await auth_client.post("/api/ml/predict", json={
+        "source_ip": "45.33.32.156",
+        "destination_ip": "192.168.1.50",
+        "event_type": "login_failure",
+        "failed_attempts": 15,
+        "destination_port": 22,
+        "protocol": "SSH",
+        "country": "RU",
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "prediction" in data
+    assert "confidence" in data
+    assert "risk_score" in data
+    assert data["prediction"] in ("malicious", "normal")
 
 
 @pytest.mark.asyncio
-async def test_api_ml_performance():
+async def test_api_ml_performance(auth_client):
     """GET /api/ml/performance should return model metrics."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        resp = await ac.get("/api/ml/performance")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "models" in data
-        assert len(data["models"]) >= 3
+    resp = await auth_client.get("/api/ml/performance")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "models" in data
+    assert len(data["models"]) >= 3
 
 
 @pytest.mark.asyncio
-async def test_api_ml_feature_importance():
+async def test_api_ml_feature_importance(auth_client):
     """GET /api/ml/feature-importance should return list."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        resp = await ac.get("/api/ml/feature-importance")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert isinstance(data, list)
-        assert len(data) == 8
+    resp = await auth_client.get("/api/ml/feature-importance")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert isinstance(data, list)
+    assert len(data) == 8

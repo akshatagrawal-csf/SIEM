@@ -9,9 +9,7 @@ Tests cover:
   - Member 4 API routes (/api/attack-chains, /api/compliance, /api/recommendations)
 """
 import pytest
-from httpx import AsyncClient, ASGITransport
 
-from app.main import app
 from app.services.rule_engine import evaluate_event, get_all_rules
 from app.services.attack_correlation import correlate_events
 from app.services.compliance import evaluate_compliance
@@ -77,43 +75,35 @@ def test_recommendation_critical():
 # ═══════════════════════════════════════════
 
 @pytest.mark.asyncio
-async def test_api_attack_chains():
+async def test_api_attack_chains(auth_client):
     """GET /api/attack-chains should return list."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        resp = await ac.get("/api/attack-chains")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "chains" in data
+    resp = await auth_client.get("/api/attack-chains")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "chains" in data
 
 
 @pytest.mark.asyncio
-async def test_api_compliance_violations():
+async def test_api_compliance_violations(auth_client):
     """GET /api/compliance/violations should return list."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        resp = await ac.get("/api/compliance/violations")
-        assert resp.status_code == 200
-        assert isinstance(resp.json(), list)
+    resp = await auth_client.get("/api/compliance/violations")
+    assert resp.status_code == 200
+    assert isinstance(resp.json(), list)
 
 
 @pytest.mark.asyncio
-async def test_api_compliance_summary():
+async def test_api_compliance_summary(auth_client):
     """GET /api/compliance/summary should return summary dict."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        resp = await ac.get("/api/compliance/summary")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "total" in data
-        assert "open" in data
+    resp = await auth_client.get("/api/compliance/summary")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "total" in data
+    assert "open" in data
 
 
 @pytest.mark.asyncio
-async def test_api_recommendations():
+async def test_api_recommendations(auth_client):
     """GET /api/recommendations should return list."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        resp = await ac.get("/api/recommendations")
-        assert resp.status_code == 200
-        assert isinstance(resp.json(), list)
+    resp = await auth_client.get("/api/recommendations")
+    assert resp.status_code == 200
+    assert isinstance(resp.json(), list)

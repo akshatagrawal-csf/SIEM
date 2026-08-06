@@ -15,7 +15,7 @@ from typing import Optional
 from app.database import get_db
 from app.models import SecurityEvent
 from app.schemas import PortTargetItem
-from app.auth import require_role
+from app.auth import get_current_user, require_role
 
 router = APIRouter()
 
@@ -53,13 +53,19 @@ COMMON_PORT_NAMES = {
     summary="Severity distribution",
     description="Returns count of events grouped by severity level with color codes.",
 )
-async def threats_by_severity(db: AsyncSession = Depends(get_db)):
+async def threats_by_severity(
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
     result = await db.execute(
         select(
             SecurityEvent.severity,
             func.count(SecurityEvent.id).label("count"),
         )
-        .where(SecurityEvent.severity.isnot(None))
+        .where(
+            SecurityEvent.severity.isnot(None),
+            SecurityEvent.org_id == current_user["org_id"]
+        )
         .group_by(SecurityEvent.severity)
     )
     rows = result.all()
@@ -80,13 +86,19 @@ async def threats_by_severity(db: AsyncSession = Depends(get_db)):
     summary="Attack type distribution",
     description="Returns count of events grouped by event type (excluding 'Normal' label).",
 )
-async def threats_by_type(db: AsyncSession = Depends(get_db)):
+async def threats_by_type(
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
     result = await db.execute(
         select(
             SecurityEvent.event_type,
             func.count(SecurityEvent.id).label("count"),
         )
-        .where(SecurityEvent.label != "Normal")
+        .where(
+            SecurityEvent.label != "Normal",
+            SecurityEvent.org_id == current_user["org_id"]
+        )
         .group_by(SecurityEvent.event_type)
         .order_by(func.count(SecurityEvent.id).desc())
     )
@@ -107,6 +119,7 @@ async def threats_by_type(db: AsyncSession = Depends(get_db)):
 async def threats_top_ips(
     limit: int = Query(10, ge=1, le=50, description="Number of top IPs to return"),
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     result = await db.execute(
         select(
@@ -114,7 +127,10 @@ async def threats_top_ips(
             func.count(SecurityEvent.id).label("count"),
             SecurityEvent.country,
         )
-        .where(SecurityEvent.label != "Normal")
+        .where(
+            SecurityEvent.label != "Normal",
+            SecurityEvent.org_id == current_user["org_id"]
+        )
         .group_by(SecurityEvent.source_ip, SecurityEvent.country)
         .order_by(func.count(SecurityEvent.id).desc())
         .limit(limit)
@@ -136,6 +152,7 @@ async def threats_top_ips(
 async def threats_timeline(
     days: int = Query(30, ge=1, le=365, description="Number of days to look back"),
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     # Group by date (extract date part from timestamp)
     # SQLite uses date() function, PostgreSQL uses DATE()
@@ -157,7 +174,10 @@ async def threats_timeline(
             func.sum(case((SecurityEvent.severity == "Medium", 1), else_=0)).label("medium"),
             func.sum(case((SecurityEvent.severity == "Low", 1), else_=0)).label("low"),
         )
-        .where(SecurityEvent.timestamp.isnot(None))
+        .where(
+            SecurityEvent.timestamp.isnot(None),
+            SecurityEvent.org_id == current_user["org_id"]
+        )
         .group_by(date_expr)
         .order_by(date_expr)
     )
@@ -186,13 +206,17 @@ async def threats_timeline(
 async def threats_top_ports(
     limit: int = Query(10, ge=1, le=50, description="Number of top ports to return"),
     db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
 ):
     result = await db.execute(
         select(
             SecurityEvent.destination_port,
             func.count(SecurityEvent.id).label("count"),
         )
-        .where(SecurityEvent.destination_port.isnot(None))
+        .where(
+            SecurityEvent.destination_port.isnot(None),
+            SecurityEvent.org_id == current_user["org_id"]
+        )
         .group_by(SecurityEvent.destination_port)
         .order_by(func.count(SecurityEvent.id).desc())
         .limit(limit)

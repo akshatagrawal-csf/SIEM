@@ -29,8 +29,8 @@ from app.auth import decode_access_token
 router = APIRouter()
 logger = logging.getLogger("siem.websocket")
 
-# Track all connected WebSocket clients
-connected_clients: list[WebSocket] = []
+# Track all connected WebSocket clients: mapping of WebSocket -> org_id
+connected_clients: dict[WebSocket, int] = {}
 
 
 def generate_live_event() -> dict:
@@ -78,11 +78,14 @@ def generate_live_event() -> dict:
     }
 
 
-async def get_random_db_event() -> dict | None:
-    """Fetch a random event from the database for streaming."""
+async def get_random_db_event(org_id: int) -> dict | None:
+    """Fetch a random event from the database for streaming, filtered by org_id."""
     try:
         async with async_session() as session:
-            count_result = await session.execute(select(func.count(SecurityEvent.id)))
+            count_result = await session.execute(
+                select(func.count(SecurityEvent.id))
+                .where(SecurityEvent.org_id == org_id)
+            )
             total = count_result.scalar() or 0
 
             if total == 0:
@@ -90,7 +93,9 @@ async def get_random_db_event() -> dict | None:
 
             offset = random.randint(0, total - 1)
             result = await session.execute(
-                select(SecurityEvent).offset(offset).limit(1)
+                select(SecurityEvent)
+                .where(SecurityEvent.org_id == org_id)
+                .offset(offset).limit(1)
             )
             event = result.scalar_one_or_none()
 
@@ -143,8 +148,11 @@ async def websocket_event_stream(websocket: WebSocket):
     try:
         payload = decode_access_token(token)
         username = payload.get("sub")
+        org_id = payload.get("org_id")
         if not username:
             raise HTTPException(status_code=401, detail="Token payload missing 'sub' claim")
+        if org_id is None:
+            raise HTTPException(status_code=401, detail="Token payload missing 'org_id' claim")
     except HTTPException as exc:
         logger.warning(f"WebSocket connection rejected: {exc.detail}")
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=str(exc.detail))
@@ -156,13 +164,13 @@ async def websocket_event_stream(websocket: WebSocket):
 
     # 4. Accept connection after successful authentication
     await websocket.accept()
-    connected_clients.append(websocket)
+    connected_clients[websocket] = org_id
     client_id = id(websocket)
-    logger.info(f"WebSocket client authenticated & connected: {username} ({client_id}, total: {len(connected_clients)})")
+    logger.info(f"WebSocket client authenticated & connected: {username} ({client_id}, org: {org_id}, total: {len(connected_clients)})")
 
     try:
         while True:
-            event_data = await get_random_db_event()
+            event_data = await get_random_db_event(org_id)
             if event_data is None:
                 event_data = generate_live_event()
 
@@ -175,13 +183,13 @@ async def websocket_event_stream(websocket: WebSocket):
         logger.error(f"WebSocket error for client {username} ({client_id}): {e}")
     finally:
         if websocket in connected_clients:
-            connected_clients.remove(websocket)
+            del connected_clients[websocket]
         logger.info(f"Active WebSocket clients: {len(connected_clients)}")
 
 
-async def broadcast_event(event_data: dict):
+async def broadcast_event(event_data: dict, org_id: int = None):
     """
-    Broadcast an event to all connected WebSocket clients.
+    Broadcast an event to all connected WebSocket clients matching the org_id.
     Call this when a new event is inserted into the database.
     """
     if not connected_clients:
@@ -190,11 +198,14 @@ async def broadcast_event(event_data: dict):
     message = json.dumps(event_data)
     disconnected = []
 
-    for client in connected_clients:
+    for client, client_org in connected_clients.items():
+        if org_id is not None and client_org != org_id:
+            continue
         try:
             await client.send_text(message)
         except Exception:
             disconnected.append(client)
 
     for client in disconnected:
-        connected_clients.remove(client)
+        if client in connected_clients:
+            del connected_clients[client]

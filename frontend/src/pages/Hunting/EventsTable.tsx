@@ -1,7 +1,7 @@
 import { format, parseISO } from "date-fns";
 import type { SecurityEventResponse } from "@/api/events";
 import { Button } from "@/components/ui/button";
-import { Search, ArrowUpDown } from "lucide-react";
+import { Search } from "lucide-react";
 import { SeverityBadge } from "@/components/ui-custom/SeverityBadge";
 import { EventsEmptyState } from "./EventsEmptyState";
 
@@ -25,43 +25,19 @@ export function EventsTable({ events, page, totalPages, setPage, onEventClick, o
         <table className="w-full text-sm text-left">
           <thead className="text-xs uppercase bg-muted/50 text-muted-foreground border-b border-border/50 sticky top-0 z-10 backdrop-blur-sm shadow-sm">
             <tr>
-              <th className="px-4 py-3 font-semibold group cursor-not-allowed relative">
-                <div className="flex items-center gap-1">
-                  Timestamp
-                  <ArrowUpDown className="w-3 h-3 opacity-30" />
-                </div>
-                <div className="absolute hidden group-hover:block bottom-full left-1/2 -translate-x-1/2 mb-1 w-max px-2 py-1 bg-zinc-800 text-zinc-100 text-xs rounded shadow-lg z-20">
-                  Sorting is not supported by the current API.
-                </div>
-              </th>
+              <th className="px-4 py-3 font-semibold">Timestamp</th>
               <th className="px-4 py-3 font-semibold">Event Type</th>
               <th className="px-4 py-3 font-semibold">Source IP</th>
               <th className="px-4 py-3 font-semibold">Destination Port</th>
-              <th className="px-4 py-3 font-semibold group cursor-not-allowed relative">
-                <div className="flex items-center gap-1">
-                  Severity
-                  <ArrowUpDown className="w-3 h-3 opacity-30" />
-                </div>
-                <div className="absolute hidden group-hover:block bottom-full left-1/2 -translate-x-1/2 mb-1 w-max px-2 py-1 bg-zinc-800 text-zinc-100 text-xs rounded shadow-lg z-20">
-                  Sorting is not supported by the current API.
-                </div>
-              </th>
-              <th className="px-4 py-3 font-semibold group cursor-not-allowed relative">
-                <div className="flex items-center gap-1">
-                  Risk Score
-                  <ArrowUpDown className="w-3 h-3 opacity-30" />
-                </div>
-                <div className="absolute hidden group-hover:block bottom-full right-0 mb-1 w-max px-2 py-1 bg-zinc-800 text-zinc-100 text-xs rounded shadow-lg z-20">
-                  Sorting is not supported by the current API.
-                </div>
-              </th>
+              <th className="px-4 py-3 font-semibold">Severity</th>
+              <th className="px-4 py-3 font-semibold">Risk Score</th>
               <th className="px-4 py-3 font-semibold text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/30">
             {events.map((event) => (
               <tr key={event.id} className="bg-card hover:bg-muted/20 transition-colors">
-                <td className="px-4 py-3 whitespace-nowrap">
+                <td className="px-4 py-3 whitespace-nowrap font-mono text-xs">
                   {event.timestamp ? format(parseISO(event.timestamp), "MMM dd, HH:mm:ss") : "N/A"}
                 </td>
                 <td className="px-4 py-3 font-medium text-foreground">{event.event_type}</td>

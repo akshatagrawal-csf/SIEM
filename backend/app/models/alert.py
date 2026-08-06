@@ -10,7 +10,7 @@ class Alert(Base):
     __tablename__ = "alerts"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    org_id = Column(Integer, index=True, nullable=True)  # Future multi-tenant
+    org_id = Column(Integer, ForeignKey("organizations.id"), index=True, nullable=False)
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     severity = Column(String(20), nullable=False, index=True)

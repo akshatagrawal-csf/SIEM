@@ -48,8 +48,8 @@ def validate_transition(old_status: str, new_status: str) -> None:
         )
 
 
-async def get_alert(session: AsyncSession, alert_id: int) -> Optional[Alert]:
-    query = select(Alert).where(Alert.id == alert_id)
+async def get_alert(session: AsyncSession, alert_id: int, org_id: int) -> Optional[Alert]:
+    query = select(Alert).where(and_(Alert.id == alert_id, Alert.org_id == org_id))
     result = await session.execute(query)
     return result.scalars().first()
 
@@ -64,6 +64,7 @@ async def _resolve_username(session: AsyncSession, user_id: Optional[int]) -> st
 
 async def create_or_dedup_alert(
     session: AsyncSession,
+    org_id: int,
     title: str,
     severity: str,
     priority: str = "P3",
@@ -89,6 +90,7 @@ async def create_or_dedup_alert(
 
     query = select(Alert).where(
         and_(
+            Alert.org_id == org_id,
             Alert.dedup_key == dedup_key,
             Alert.created_at >= cutoff,
             Alert.status.notin_(["resolved", "closed"])
@@ -105,6 +107,7 @@ async def create_or_dedup_alert(
 
     # Create new
     new_alert = Alert(
+        org_id=org_id,
         title=title,
         description=description,
         severity=severity,

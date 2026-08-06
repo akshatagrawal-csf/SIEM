@@ -10,6 +10,7 @@ class DetectionRule(Base):
     __tablename__ = "detection_rules"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    org_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
     name = Column(String(255), nullable=False, unique=True, index=True)
     description = Column(Text, nullable=True)
     enabled = Column(Boolean, default=True, nullable=False, index=True)
