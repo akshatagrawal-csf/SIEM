@@ -32,9 +32,14 @@ api.interceptors.response.use(
   (error) => {
     if (error.response) {
       if (error.response.status === 401) {
-        // Unauthorized - Clear token and redirect to login
-        useAuthStore.getState().logout();
-        window.location.href = '/login';
+        // Do NOT redirect or clear state if this 401 is from a login request
+        const isLoginEndpoint = error.config?.url?.includes('/api/auth/login');
+        if (!isLoginEndpoint) {
+          useAuthStore.getState().logout();
+          if (window.location.pathname !== '/login') {
+            window.location.href = '/login';
+          }
+        }
       } else if (error.response.status === 403) {
         // Forbidden
         console.error('Access Forbidden: You lack the required permissions.');

@@ -1,29 +1,37 @@
 """
-SIEM Analytics System - Database Seeder
+SIEM Analytics System - Multi-Tenant Evaluation Database Seeder
 
-Loads generated CSV data into the database (SQLite or PostgreSQL).
-Run standalone:
+Populates an isolated evaluation tenant with synthetic SIEM telemetry for demonstration.
+
+MANUAL EXECUTION ONLY:
     cd backend
-    python -m data.seed_database
+    python -m data.seed_database [--org-slug <slug>] [--org-name <name>] [--username <user>] [--password <pass>]
 
-Prerequisites:
-    Run generate_synthetic.py first to create the CSV files.
+    Optional Environment Overrides:
+    DEMO_ORG_NAME="UPES Cyber Security Lab"
+    DEMO_ORG_SLUG="upes-cyber-security-lab"
+    DEMO_USERNAME="demo_admin"
+    DEMO_PASSWORD="demo123"
 """
 import csv
 import json
 import os
 import sys
+import argparse
 import asyncio
 import logging
 from datetime import datetime
 
-# Add backend root to path so we can import app modules
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+# Ensure backend root is in sys.path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from sqlalchemy import select
 from app.database import engine, async_session, Base
+import app.models  # Ensure all models are registered
 from app.models import (
+    User, Organization, OrganizationMembership,
     SecurityEvent, AttackChain, AttackChainStage,
-    ComplianceViolation, IncidentRecommendation, MLModelMetric, User,
+    ComplianceViolation, MLModelMetric
 )
 from app.auth import hash_password
 
@@ -36,12 +44,10 @@ CHAINS_JSON = os.path.join(DATA_DIR, "attack_chains.json")
 
 
 def parse_bool(val: str) -> bool:
-    """Parse boolean from CSV string."""
     return str(val).strip().lower() in ("true", "1", "yes")
 
 
 def parse_int(val: str, default: int = 0) -> int:
-    """Safe integer parse."""
     try:
         return int(val)
     except (ValueError, TypeError):
@@ -49,7 +55,6 @@ def parse_int(val: str, default: int = 0) -> int:
 
 
 def parse_float(val: str, default: float = 0.0) -> float:
-    """Safe float parse."""
     try:
         return float(val)
     except (ValueError, TypeError):
@@ -57,7 +62,6 @@ def parse_float(val: str, default: float = 0.0) -> float:
 
 
 def parse_datetime(val: str) -> datetime | None:
-    """Parse datetime from ISO or common formats."""
     if not val or not val.strip():
         return None
     for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%SZ"):
@@ -68,11 +72,9 @@ def parse_datetime(val: str) -> datetime | None:
     return None
 
 
-async def seed_events(session):
-    """Load security events from CSV."""
+async def seed_events(session, org_id: int, max_events: int = 300):
     if not os.path.exists(EVENTS_CSV):
         logger.error(f"[ERROR] Events CSV not found: {EVENTS_CSV}")
-        logger.info("   Run first: python -m data.generate_synthetic")
         return 0
 
     count = 0
@@ -81,7 +83,10 @@ async def seed_events(session):
         batch = []
 
         for row in reader:
+            if max_events > 0 and count >= max_events:
+                break
             event = SecurityEvent(
+                org_id=org_id,
                 timestamp=parse_datetime(row.get("timestamp", "")),
                 source_ip=row.get("source_ip", "0.0.0.0"),
                 destination_ip=row.get("destination_ip", ""),
@@ -107,24 +112,20 @@ async def seed_events(session):
             batch.append(event)
             count += 1
 
-            # Batch insert every 500 rows for performance
             if len(batch) >= 500:
                 session.add_all(batch)
                 await session.flush()
                 batch = []
-                logger.info(f"   Inserted {count} events...")
 
-        # Insert remaining
         if batch:
             session.add_all(batch)
             await session.flush()
 
-    logger.info(f"[OK] Loaded {count} security events")
+    logger.info(f"[OK] Seeded {count} security events for org_id={org_id}")
     return count
 
 
-async def seed_attack_chains(session):
-    """Load attack chains from JSON."""
+async def seed_attack_chains(session, org_id: int):
     if not os.path.exists(CHAINS_JSON):
         logger.warning(f"[WARN] Attack chains JSON not found: {CHAINS_JSON}")
         return 0
@@ -135,6 +136,7 @@ async def seed_attack_chains(session):
     count = 0
     for chain_data in chains_data:
         chain = AttackChain(
+            org_id=org_id,
             name=chain_data["name"],
             source_ip=chain_data["source_ip"],
             target_system=chain_data["target_system"],
@@ -148,9 +150,9 @@ async def seed_attack_chains(session):
         session.add(chain)
         await session.flush()
 
-        # Add stages
         for stage_data in chain_data.get("stages", []):
             stage = AttackChainStage(
+                org_id=org_id,
                 chain_id=chain.id,
                 stage_number=stage_data["stage_number"],
                 attack_type=stage_data["attack_type"],
@@ -163,13 +165,13 @@ async def seed_attack_chains(session):
         count += 1
 
     await session.flush()
-    logger.info(f"[OK] Loaded {count} attack chains with stages")
+    logger.info(f"[OK] Seeded {count} attack chains for org_id={org_id}")
     return count
 
 
-async def seed_compliance_violations(session):
-    """Generate and insert sample compliance violations."""
+async def seed_compliance_violations(session, org_id: int):
     import random
+    from datetime import timedelta, timezone
 
     violations = [
         ("After-Hours Access", "john.doe", "10.0.1.15", "Login at 23:45 outside business hours", "ISO-27001 A.9", "Medium"),
@@ -177,18 +179,13 @@ async def seed_compliance_violations(session):
         ("Unencrypted Transfer", "alex.kumar", "192.168.1.25", "500MB transferred over FTP (unencrypted)", "PCI-DSS 4.1", "High"),
         ("Failed Auth Threshold", "45.33.32.156", "45.33.32.156", "52 failed login attempts in 10 minutes", "ISO-27001 A.9.4", "Critical"),
         ("Password Policy", "mike.wilson", "10.0.2.88", "Password unchanged for 120+ days", "SOC2 CC6.1", "Low"),
-        ("Excessive Privileges", "db_admin", "172.16.2.100", "DBA granted self sysadmin role", "ISO-27001 A.9.2", "Critical"),
-        ("Data Retention", "devops_bot", "10.0.5.100", "Logs older than 90 days not archived", "SOC2 CC7.2", "Medium"),
-        ("After-Hours Access", "sarah.chen", "10.0.1.23", "VPN login from Brazil at 02:00 UTC", "ISO-27001 A.9", "High"),
-        ("Unencrypted Transfer", "root", "192.168.1.50", "Database dump sent over HTTP", "PCI-DSS 4.1", "Critical"),
-        ("Unauthorized Access", "jenkins_ci", "10.0.5.100", "CI bot accessed production secrets store", "SOC2 CC6.3", "High"),
     ]
 
-    base_time = datetime.utcnow()
-    for i, (vtype, user, ip, desc, policy, sev) in enumerate(violations):
-        from datetime import timedelta
+    base_time = datetime.now(timezone.utc)
+    for vtype, user, ip, desc, policy, sev in violations:
         v = ComplianceViolation(
-            timestamp=base_time - timedelta(days=random.randint(0, 25), hours=random.randint(0, 23)),
+            org_id=org_id,
+            timestamp=base_time - timedelta(days=random.randint(0, 15), hours=random.randint(0, 23)),
             violation_type=vtype,
             username=user,
             source_ip=ip,
@@ -200,65 +197,102 @@ async def seed_compliance_violations(session):
         session.add(v)
 
     await session.flush()
-    logger.info(f"[OK] Loaded {len(violations)} compliance violations")
+    logger.info(f"[OK] Seeded {len(violations)} compliance violations for org_id={org_id}")
     return len(violations)
 
 
 async def seed_ml_metrics(session):
-    """Insert ML model performance metrics."""
+    result = await session.execute(select(MLModelMetric))
+    if result.scalars().first():
+        return 0
+
     models = [
-        MLModelMetric(model_name="Random Forest", accuracy=0.943, precision_score=0.921, recall=0.967, f1_score=0.944, is_active=True),
-        MLModelMetric(model_name="Decision Tree", accuracy=0.882, precision_score=0.854, recall=0.901, f1_score=0.877, is_active=False),
+        MLModelMetric(model_name="Random Forest Anomaly Detector", accuracy=0.943, precision_score=0.921, recall=0.967, f1_score=0.944, is_active=True),
+        MLModelMetric(model_name="Decision Tree Classifier", accuracy=0.882, precision_score=0.854, recall=0.901, f1_score=0.877, is_active=False),
         MLModelMetric(model_name="Logistic Regression", accuracy=0.824, precision_score=0.798, recall=0.841, f1_score=0.819, is_active=False),
     ]
     session.add_all(models)
     await session.flush()
-    logger.info(f"[OK] Loaded {len(models)} ML model metrics")
+    logger.info(f"[OK] Seeded {len(models)} ML model metrics")
     return len(models)
 
 
-async def seed_default_users(session):
-    """Create default admin and analyst accounts."""
-    users = [
-        User(username="admin", password_hash=hash_password("admin123"), role="admin"),
-        User(username="analyst", password_hash=hash_password("analyst123"), role="analyst"),
-        User(username="manager", password_hash=hash_password("manager123"), role="manager"),
-    ]
-    session.add_all(users)
-    await session.flush()
-    logger.info(f"[OK] Created {len(users)} default user accounts")
-    logger.info("   admin/admin123 | analyst/analyst123 | manager/manager123")
-    return len(users)
+async def get_or_create_demo_tenant(session, org_slug: str, org_name: str, username: str, password: str):
+    # 1. Organization
+    org_res = await session.execute(select(Organization).where(Organization.slug == org_slug))
+    org = org_res.scalars().first()
+    if not org:
+        org = Organization(name=org_name, slug=org_slug)
+        session.add(org)
+        await session.flush()
+        logger.info(f"[OK] Created Organization: '{org_name}' (slug='{org_slug}', id={org.id})")
+    else:
+        logger.info(f"[INFO] Using existing Organization: '{org.name}' (id={org.id})")
+
+    # 2. User
+    user_res = await session.execute(select(User).where(User.username == username))
+    user = user_res.scalars().first()
+    if not user:
+        user = User(username=username, password_hash=hash_password(password), role="admin")
+        session.add(user)
+        await session.flush()
+        logger.info(f"[OK] Created Admin User: '{username}' (id={user.id})")
+    else:
+        logger.info(f"[INFO] Using existing User: '{user.username}' (id={user.id})")
+
+    # 3. Membership (First user role is admin)
+    mem_res = await session.execute(
+        select(OrganizationMembership)
+        .where(OrganizationMembership.user_id == user.id)
+        .where(OrganizationMembership.org_id == org.id)
+    )
+    membership = mem_res.scalars().first()
+    if not membership:
+        membership = OrganizationMembership(user_id=user.id, org_id=org.id, role="admin")
+        session.add(membership)
+        await session.flush()
+        logger.info(f"[OK] Added Membership: User '{username}' -> Org '{org.name}' (role=admin)")
+
+    return org, username, password
 
 
 async def main():
-    """Main seeder entry point."""
-    logger.info("SIEM Database Seeder")
-    logger.info("=" * 50)
+    if os.getenv("TESTING"):
+        raise RuntimeError("Refusing to seed database while TESTING environment variable is set!")
 
-    # Create all tables
+    parser = argparse.ArgumentParser(description="SentriX Multi-Tenant Evaluation Database Seeder")
+    parser.add_argument("--org-slug", default=os.getenv("DEMO_ORG_SLUG", "demo-soc"), help="Organization slug to seed")
+    parser.add_argument("--org-name", default=os.getenv("DEMO_ORG_NAME", "SentriX Demo SOC"), help="Organization display name")
+    parser.add_argument("--username", default=os.getenv("DEMO_USERNAME", "demo_admin"), help="Admin username")
+    parser.add_argument("--password", default=os.getenv("DEMO_PASSWORD", "demo123"), help="Admin password")
+    parser.add_argument("--events", type=int, default=300, help="Maximum number of security events to seed (default: 300)")
+    args = parser.parse_args()
+
+    logger.info("SentriX Multi-Tenant Evaluation Database Seeder")
+    logger.info("=" * 60)
+
+    # Ensure tables exist without wiping database
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
-    logger.info("[OK] Database tables created (fresh)")
 
     async with async_session() as session:
         async with session.begin():
-            await seed_default_users(session)
-            events_count = await seed_events(session)
-            chains_count = await seed_attack_chains(session)
-            violations_count = await seed_compliance_violations(session)
+            org, username, password = await get_or_create_demo_tenant(
+                session, args.org_slug, args.org_name, args.username, args.password
+            )
+            events_count = await seed_events(session, org.id, args.events)
+            chains_count = await seed_attack_chains(session, org.id)
+            violations_count = await seed_compliance_violations(session, org.id)
             ml_count = await seed_ml_metrics(session)
 
         await session.commit()
 
-    logger.info("=" * 50)
-    logger.info("[DONE] Seeding complete!")
-    logger.info(f"   Events: {events_count}")
-    logger.info(f"   Attack Chains: {chains_count}")
-    logger.info(f"   Compliance Violations: {violations_count}")
-    logger.info(f"   ML Models: {ml_count}")
-    logger.info(f"   Default Users: 3")
+    logger.info("=" * 60)
+    logger.info("[DONE] Multi-Tenant Seeding Complete!")
+    logger.info(f"   Target Organization: '{org.name}' (slug='{org.slug}', id={org.id})")
+    logger.info(f"   Credentials: Username='{username}' | Password='{password}'")
+    logger.info(f"   Events: {events_count} | Attack Chains: {chains_count} | Violations: {violations_count}")
+    logger.info("=" * 60)
 
 
 if __name__ == "__main__":

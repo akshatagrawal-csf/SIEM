@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ShieldAlert, ArrowLeft } from "lucide-react";
+import { ShieldAlert, ArrowLeft, Loader2 } from "lucide-react";
 import { api } from "@/api/axios";
 
 import { Button } from "@/components/ui/button";
@@ -11,19 +11,35 @@ import { useAuthStore } from "@/store/useAuthStore";
 
 export function Signup() {
   const navigate = useNavigate();
+  const token = useAuthStore((state) => state.token);
   const setToken = useAuthStore((state) => state.setToken);
+  const setUser = useAuthStore((state) => state.setUser);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [orgName, setOrgName] = useState("");
   const [orgSlug, setOrgSlug] = useState("");
+  const [isSlugManuallyEdited, setIsSlugManuallyEdited] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (token) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [token, navigate]);
+
+  const clearError = () => {
+    if (error) setError(null);
+  };
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError(null);
     setLoading(true);
+
+    let registeredSuccessfully = false;
 
     try {
       // 1. Register organization & admin account
@@ -33,7 +49,14 @@ export function Signup() {
         org_name: orgName,
         org_slug: orgSlug,
       });
+      registeredSuccessfully = true;
+    } catch (err: any) {
+      setError(err.response?.data?.detail || "Registration failed. Please check your inputs.");
+      setLoading(false);
+      return;
+    }
 
+    try {
       // 2. Automatically log in newly created admin user
       const loginResp = await api.post("/api/auth/login", {
         username,
@@ -41,16 +64,26 @@ export function Signup() {
       });
 
       setToken(loginResp.data.access_token);
+      setUser({
+        id: 0,
+        is_active: true,
+        username: loginResp.data.username,
+        role: loginResp.data.role,
+      });
       navigate("/dashboard");
     } catch (err: any) {
-      setError(err.response?.data?.detail || "Registration failed. Please check your inputs.");
+      if (registeredSuccessfully) {
+        setError("Organization created successfully, but automatic sign-in failed. Please sign in manually.");
+      } else {
+        setError(err.response?.data?.detail || "Sign in failed after registration.");
+      }
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-background px-4 relative overflow-hidden">
+    <div className="flex min-h-screen w-full items-center justify-center bg-background px-4 relative overflow-hidden font-sans">
       {/* Subtle Background Glow */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[600px] bg-primary/5 rounded-full blur-[120px] pointer-events-none" />
 
@@ -72,8 +105,13 @@ export function Signup() {
           </CardHeader>
           <CardContent className="pb-8">
             {error && (
-              <div className="p-3 mb-4 rounded-lg bg-destructive/15 text-destructive text-sm font-medium border border-destructive/20">
+              <div className="p-3 mb-4 rounded-lg bg-destructive/15 text-destructive text-sm font-medium border border-destructive/20 animate-in fade-in slide-in-from-top-1">
                 {error}
+                {error.includes("sign in manually") && (
+                  <div className="mt-2 text-xs">
+                    <Link to="/login" className="underline font-bold">Go to Sign In page</Link>
+                  </div>
+                )}
               </div>
             )}
 
@@ -85,7 +123,10 @@ export function Signup() {
                   required
                   placeholder="admin.username"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    clearError();
+                  }}
                   className="bg-background/50 border-border/50 focus-visible:ring-primary/30"
                 />
               </div>
@@ -98,22 +139,30 @@ export function Signup() {
                   required
                   placeholder="••••••••••••"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    clearError();
+                  }}
                   className="bg-background/50 border-border/50 focus-visible:ring-primary/30"
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="orgName" className="text-muted-foreground">Organization Name</Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="orgName" className="text-muted-foreground">Organization Name</Label>
+                  <span className="text-[11px] text-muted-foreground/70">Company or institution name</span>
+                </div>
                 <Input
                   id="orgName"
                   required
-                  placeholder="Acme Security Corp"
+                  placeholder="UPES Security Lab"
                   value={orgName}
                   onChange={(e) => {
-                    setOrgName(e.target.value);
-                    if (!orgSlug) {
-                      setOrgSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, "-"));
+                    const nameVal = e.target.value;
+                    setOrgName(nameVal);
+                    clearError();
+                    if (!isSlugManuallyEdited) {
+                      setOrgSlug(nameVal.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
                     }
                   }}
                   className="bg-background/50 border-border/50 focus-visible:ring-primary/30"
@@ -121,14 +170,21 @@ export function Signup() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="orgSlug" className="text-muted-foreground">Organization Identifier (Slug)</Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="orgSlug" className="text-muted-foreground">Organization Identifier (Slug)</Label>
+                  <span className="text-[11px] text-muted-foreground/70">e.g. upes-security-lab</span>
+                </div>
                 <Input
                   id="orgSlug"
                   required
-                  placeholder="acme-security"
+                  placeholder="upes-security-lab"
                   value={orgSlug}
-                  onChange={(e) => setOrgSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
-                  className="bg-background/50 border-border/50 focus-visible:ring-primary/30"
+                  onChange={(e) => {
+                    setOrgSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""));
+                    setIsSlugManuallyEdited(true);
+                    clearError();
+                  }}
+                  className="bg-background/50 border-border/50 focus-visible:ring-primary/30 font-mono text-sm"
                 />
               </div>
 
@@ -137,7 +193,14 @@ export function Signup() {
                 disabled={loading}
                 className="w-full h-11 text-base font-medium shadow-lg shadow-primary/20 transition-all hover:shadow-primary/40 mt-2"
               >
-                {loading ? "Registering..." : "Create Organization & Admin Account"}
+                {loading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Registering Organization...
+                  </>
+                ) : (
+                  "Create Organization & Admin Account"
+                )}
               </Button>
             </form>
           </CardContent>

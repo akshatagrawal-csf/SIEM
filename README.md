@@ -274,38 +274,34 @@ SIEM/
 - **After pulling**: Run `npm install` (frontend) and `pip install -r requirements.txt` (backend).
 
 ---
-## Sprint 2 – Authentication
+## Multi-Tenant Security & Authentication Architecture (Sprint 9)
 
-**Sprint 2 Overview** – This sprint introduced a full authentication system covering login, JWT issuance, role‑based access control (RBAC), protected REST endpoints, and real‑time WebSocket authentication.
+SentriX implements a strict **Multi-Tenant Foundation** with tenant isolation, organization memberships, and role-based access control (RBAC).
 
-### Authentication Architecture
-- **Backend**: FastAPI routes under `/api/auth/*` use `app.auth` utilities (`create_access_token`, `decode_access_token`, `require_role`).
-- **JWT**: Signed with the secret from `.env` (`JWT_SECRET`). Claims include `sub` (username), `role`, and `exp`.
-- **Roles**: `admin`, `manager`, `analyst` – enforced via `require_role` dependency on each route.
+### Key Authentication Features
+- **Organization Registration** – `POST /api/auth/register` atomically creates a new `Organization`, a `User`, and an `OrganizationMembership` with the `owner` (admin) role.
+- **JWT Tenant Context** – JWT access tokens include `sub` (username), `user_id`, `org_id`, `role`, and `exp`.
+- **Tenant Data Isolation** – All database queries for events, alerts, rules, attack chains, and compliance violations are scoped by `org_id`.
+- **WebSocket Isolation** – Real-time event streams validate JWT claims and stream logs scoped strictly to the authenticated organization.
 
-### JWT Authentication
-1. **Login** – `POST /api/auth/login` returns `{ access_token, token_type, username, role }`.
-2. **Token type** – always `bearer`.
-3. **Expiration** – controlled by `JWT_EXPIRY_MINUTES`.
-
-### User Roles
-- **Admin** – can register new users and access all routes.
-- **Manager** – can view events and threat analytics.
-- **Analyst** – read‑only access to event listings.
-
-### Login Instructions
+### Organization Onboarding Example
 ```bash
-# Register (admin only)
+# 1. Register Organization & Admin Account
 curl -X POST http://localhost:8000/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"username":"alice","password":"Secret123!","role":"admin"}'
+  -d '{
+        "username": "upes_admin",
+        "password": "SecurePassword123!",
+        "org_name": "UPES Security Lab",
+        "org_slug": "upes-security-lab"
+      }'
 
-# Login
+# 2. Login
 curl -X POST http://localhost:8000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"alice","password":"Secret123!"}'
+  -d '{"username":"upes_admin","password":"SecurePassword123!"}'
 ```
-Copy the `access_token` from the response.
+The response returns `{ access_token, token_type: "bearer", username, role }`.
 
 ### Protected REST Endpoints
 | Method | Endpoint | Required Role |
