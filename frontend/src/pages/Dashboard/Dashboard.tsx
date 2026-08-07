@@ -77,7 +77,7 @@ export function Dashboard() {
               <div>
                 <h4 className="font-semibold text-foreground">Isolated Workspace Provisioned</h4>
                 <p className="text-muted-foreground text-xs mt-0.5 leading-relaxed">
-                  This organization is newly created. Each organization starts with an isolated workspace. Once telemetry is ingested, dashboards, alerts, attack chains, incidents and analytics automatically become available.
+                  This organization has just been created. Each organization starts with an isolated workspace. Security data appears automatically after telemetry is ingested. This demonstrates strict tenant isolation.
                 </p>
               </div>
             </div>
@@ -88,27 +88,28 @@ export function Dashboard() {
             </Button>
           </div>
 
-          <div className="p-4 rounded-xl border border-border/50 bg-card/60 backdrop-blur-sm">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3 font-mono">
-              How SentriX Works — End-to-End Operational Workflow
+          <div className="p-5 rounded-xl border border-border/50 bg-card/60 backdrop-blur-sm space-y-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground font-mono">
+              How Organizations Use SentriX
             </h4>
-            <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-1.5 text-center text-xs font-mono">
-              {[
-                "Register Org",
-                "Login",
-                "Ingest Events",
-                "Detection Rules",
-                "Alerts",
-                "Attack Chains",
-                "Incidents",
-                "Threat Hunting",
-                "Analytics"
-              ].map((step, idx) => (
-                <div key={idx} className="p-2 rounded border border-border/40 bg-muted/30 text-muted-foreground font-medium text-[11px] truncate">
-                  <span className="block text-[9px] text-primary/70 mb-0.5">0{idx + 1}</span>
-                  {step}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
+              <div className="p-3.5 rounded-lg border border-border/40 bg-muted/20 space-y-2">
+                <div className="font-semibold text-primary text-xs font-sans flex items-center justify-between">
+                  <span>USE CASE 1: Enterprise SOC (ABC Bank)</span>
                 </div>
-              ))}
+                <p className="text-[11px] text-muted-foreground leading-normal">
+                  Admin registers organization &rarr; SOC analysts login &rarr; Firewall/server logs arrive &rarr; Detection Rules inspect logs &rarr; Alerts generated &rarr; Attack Chains correlate attacks &rarr; Incidents created &rarr; SOC investigates &rarr; Dashboard updates
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-lg border border-border/40 bg-muted/20 space-y-2">
+                <div className="font-semibold text-accent text-xs font-sans flex items-center justify-between">
+                  <span>USE CASE 2: Campus Network (University Network)</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground leading-normal">
+                  University creates organization &rarr; Network admin logs in &rarr; Students generate auth logs &rarr; Failed login attempts detected &rarr; Alerts generated &rarr; Attack Chains correlate brute-force attempts &rarr; Security team blocks attacker &rarr; Dashboard reflects activity
+                </p>
+              </div>
             </div>
           </div>
         </div>
