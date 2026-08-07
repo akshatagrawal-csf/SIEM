@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/ui-custom/PageHeader";
 import { useAuthStore } from "@/store/useAuthStore";
 import { Button } from "@/components/ui/button";
-import { Shield, User, Key, Building2, Bell, LogOut, CheckCircle2, Lock, Sparkles } from "lucide-react";
+import { Shield, User, Key, Building2, Bell, LogOut, CheckCircle2, Lock, Sparkles, Database } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function SettingsPage() {
@@ -87,6 +87,35 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Database Architecture Info */}
+      <Card className="bg-card/50 backdrop-blur border-border/60">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-lg font-semibold flex items-center gap-2">
+            <Database className="h-5 w-5 text-primary" /> Database Architecture &amp; Persistence
+          </CardTitle>
+          <CardDescription>System database storage parameters for local development and cloud deployment</CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
+          <div className="p-4 rounded-lg border border-border/40 bg-muted/20 space-y-2">
+            <div className="text-xs font-semibold uppercase tracking-wider text-primary font-mono">Development Mode</div>
+            <div className="text-sm font-medium">SQLite Engine (aiosqlite)</div>
+            <p className="text-xs font-mono text-muted-foreground bg-background/60 p-2 rounded border border-border/30">
+              backend/siem.db
+            </p>
+            <p className="text-xs text-muted-foreground">Zero-config local database file storing all tenant tables.</p>
+          </div>
+
+          <div className="p-4 rounded-lg border border-border/40 bg-muted/20 space-y-2">
+            <div className="text-xs font-semibold uppercase tracking-wider text-accent font-mono">Production Deployment</div>
+            <div className="text-sm font-medium">PostgreSQL Engine (Render / Cloud)</div>
+            <p className="text-xs font-mono text-muted-foreground bg-background/60 p-2 rounded border border-border/30">
+              Render Backend (DATABASE_URL)
+            </p>
+            <p className="text-xs text-muted-foreground">Async PostgreSQL connection activated when DATABASE_URL is configured.</p>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Advanced Integrations & Future Capabilities (Coming Soon) */}
       <Card className="bg-card/40 border-border/60">

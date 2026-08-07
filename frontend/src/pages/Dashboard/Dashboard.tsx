@@ -70,21 +70,47 @@ export function Dashboard() {
       </div>
       
       {isFreshTenant && (
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-5 text-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <Info className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
-            <div>
-              <h4 className="font-semibold text-foreground">Isolated Workspace Provisioned</h4>
-              <p className="text-muted-foreground text-xs mt-0.5">
-                This organization has not yet ingested security events. Once telemetry is ingested or evaluation sample data is loaded via the manual seeder script, analytics, alerts, attack chains, and risk trends will appear automatically.
-              </p>
+        <div className="space-y-4">
+          <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-5 text-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <Info className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
+              <div>
+                <h4 className="font-semibold text-foreground">Isolated Workspace Provisioned</h4>
+                <p className="text-muted-foreground text-xs mt-0.5 leading-relaxed">
+                  This organization is newly created. Each organization starts with an isolated workspace. Once telemetry is ingested, dashboards, alerts, attack chains, incidents and analytics automatically become available.
+                </p>
+              </div>
+            </div>
+            <Button asChild size="sm" variant="outline" className="text-xs shrink-0 border-primary/30 text-primary hover:bg-primary/10">
+              <Link to="/dashboard/hunting">
+                <Terminal className="w-3.5 h-3.5 mr-1.5" /> Event Explorer
+              </Link>
+            </Button>
+          </div>
+
+          <div className="p-4 rounded-xl border border-border/50 bg-card/60 backdrop-blur-sm">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3 font-mono">
+              How SentriX Works — End-to-End Operational Workflow
+            </h4>
+            <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-1.5 text-center text-xs font-mono">
+              {[
+                "Register Org",
+                "Login",
+                "Ingest Events",
+                "Detection Rules",
+                "Alerts",
+                "Attack Chains",
+                "Incidents",
+                "Threat Hunting",
+                "Analytics"
+              ].map((step, idx) => (
+                <div key={idx} className="p-2 rounded border border-border/40 bg-muted/30 text-muted-foreground font-medium text-[11px] truncate">
+                  <span className="block text-[9px] text-primary/70 mb-0.5">0{idx + 1}</span>
+                  {step}
+                </div>
+              ))}
             </div>
           </div>
-          <Button asChild size="sm" variant="outline" className="text-xs shrink-0 border-primary/30 text-primary hover:bg-primary/10">
-            <Link to="/dashboard/hunting">
-              <Terminal className="w-3.5 h-3.5 mr-1.5" /> Event Explorer
-            </Link>
-          </Button>
         </div>
       )}
 
