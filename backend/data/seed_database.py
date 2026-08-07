@@ -74,8 +74,47 @@ def parse_datetime(val: str) -> datetime | None:
 
 async def seed_events(session, org_id: int, max_events: int = 300):
     if not os.path.exists(EVENTS_CSV):
-        logger.error(f"[ERROR] Events CSV not found: {EVENTS_CSV}")
-        return 0
+        logger.info(f"[INFO] Events CSV not found at {EVENTS_CSV}. Generating synthetic events programmatically...")
+        import random
+        from datetime import datetime, timedelta
+        now = datetime.utcnow()
+        event_types = ["failed_login", "ssh_brute_force", "unauthorized_access", "port_scan", "privilege_escalation", "data_exfiltration"]
+        usernames = ["admin", "root", "jdoe", "asmith", "system_service", "db_user"]
+        sources = ["192.168.1.105", "10.0.4.12", "45.33.32.156", "185.220.101.5", "192.168.1.200"]
+        severities = ["Critical", "High", "Medium", "Low"]
+        batch = []
+        for i in range(max_events):
+            sev = random.choice(severities)
+            e_type = random.choice(event_types)
+            evt = SecurityEvent(
+                org_id=org_id,
+                timestamp=now - timedelta(minutes=random.randint(1, 1440)),
+                source_ip=random.choice(sources),
+                destination_ip="10.0.0.1",
+                username=random.choice(usernames),
+                event_type=e_type,
+                login_status="failed" if "login" in e_type or "brute" in e_type else "success",
+                failed_attempts=random.randint(3, 15) if "brute" in e_type else 1,
+                destination_port=22 if "ssh" in e_type else 443,
+                protocol="TCP",
+                bytes_transferred=random.randint(500, 50000),
+                device_type="Server",
+                country="US",
+                alert_type="Authentication Anomaly" if "login" in e_type else "Threat Detected",
+                severity=sev,
+                label="Anomaly" if sev in ("Critical", "High") else "Normal",
+                risk_score=85.0 if sev == "Critical" else (65.0 if sev == "High" else 30.0),
+                ml_prediction="anomaly" if sev in ("Critical", "High") else "normal",
+                ml_confidence=0.92,
+                rule_triggered="SSH Brute Force Detection" if "brute" in e_type else "Anomaly Rule",
+                recommendation="Isolate source IP" if sev == "Critical" else "Monitor user",
+                escalation=sev == "Critical",
+            )
+            batch.append(evt)
+        session.add_all(batch)
+        await session.flush()
+        logger.info(f"[OK] Programmatically seeded {len(batch)} security events for org_id={org_id}")
+        return len(batch)
 
     count = 0
     with open(EVENTS_CSV, "r", encoding="utf-8") as f:
@@ -127,8 +166,63 @@ async def seed_events(session, org_id: int, max_events: int = 300):
 
 async def seed_attack_chains(session, org_id: int):
     if not os.path.exists(CHAINS_JSON):
-        logger.warning(f"[WARN] Attack chains JSON not found: {CHAINS_JSON}")
-        return 0
+        logger.info(f"[INFO] Attack chains JSON not found at {CHAINS_JSON}. Generating synthetic attack chains programmatically...")
+        from datetime import datetime, timedelta
+        now = datetime.utcnow()
+        default_chains = [
+            {
+                "name": "Ransomware Delivery Sequence",
+                "source_ip": "45.33.32.156",
+                "target_system": "10.0.1.15",
+                "username": "admin",
+                "start_time": now - timedelta(hours=3),
+                "end_time": now,
+                "severity": "Critical",
+                "risk_score": 95.0,
+                "status": "active"
+            },
+            {
+                "name": "SSH Brute Force to Privilege Escalation",
+                "source_ip": "185.220.101.5",
+                "target_system": "10.0.1.50",
+                "username": "root",
+                "start_time": now - timedelta(hours=5),
+                "end_time": now - timedelta(hours=1),
+                "severity": "High",
+                "risk_score": 82.0,
+                "status": "active"
+            },
+            {
+                "name": "Database Exfiltration Attempt",
+                "source_ip": "192.168.1.105",
+                "target_system": "10.0.2.10",
+                "username": "db_user",
+                "start_time": now - timedelta(hours=12),
+                "end_time": now - timedelta(hours=8),
+                "severity": "Critical",
+                "risk_score": 88.0,
+                "status": "investigating"
+            }
+        ]
+        count = 0
+        for chain_data in default_chains:
+            chain = AttackChain(
+                org_id=org_id,
+                name=chain_data["name"],
+                source_ip=chain_data["source_ip"],
+                target_system=chain_data["target_system"],
+                username=chain_data["username"],
+                start_time=chain_data["start_time"],
+                end_time=chain_data["end_time"],
+                severity=chain_data["severity"],
+                risk_score=chain_data["risk_score"],
+                status=chain_data["status"],
+            )
+            session.add(chain)
+            count += 1
+        await session.flush()
+        logger.info(f"[OK] Programmatically seeded {count} attack chains for org_id={org_id}")
+        return count
 
     with open(CHAINS_JSON, "r", encoding="utf-8") as f:
         chains_data = json.load(f)
