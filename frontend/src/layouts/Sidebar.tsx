@@ -27,7 +27,16 @@ export function Sidebar() {
       <div className="flex-1 overflow-y-auto py-6">
         <nav className="space-y-1.5 px-4">
           {navigation.map((item) => {
-            const isActive = location.pathname === item.href || (item.href !== "/dashboard" && location.pathname.startsWith(item.href));
+            const isActive =
+              location.pathname === item.href ||
+              (item.href !== "/dashboard" &&
+                location.pathname.startsWith(item.href + "/") &&
+                !navigation.some(
+                  (other) =>
+                    other.href !== item.href &&
+                    other.href.length > item.href.length &&
+                    (location.pathname === other.href || location.pathname.startsWith(other.href + "/"))
+                ));
             return (
               <Link
                 key={item.name}

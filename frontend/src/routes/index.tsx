@@ -11,7 +11,8 @@ import { AnalyticsPage } from "@/pages/Analytics/AnalyticsPage";
 import { AttackChains } from "@/pages/Analytics/AttackChains/AttackChains";
 import { EventExplorer } from "@/pages/Hunting/EventExplorer";
 import { IncidentsPage } from "@/pages/Incidents/IncidentsPage";
-import { Settings, NotFound } from "@/pages/Placeholders";
+import { SettingsPage } from "@/pages/Settings/SettingsPage";
+import { NotFound } from "@/pages/Placeholders";
 
 const router = createBrowserRouter([
   {
@@ -39,7 +40,7 @@ const router = createBrowserRouter([
       { path: "analytics/attack-chains", element: <AttackChains /> },
       { path: "hunting", element: <EventExplorer /> },
       { path: "incidents", element: <IncidentsPage /> },
-      { path: "settings", element: <Settings /> },
+      { path: "settings", element: <SettingsPage /> },
     ],
   },
   {

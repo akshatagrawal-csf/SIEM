@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/ui-custom/PageHeader";
 import { MetricCard } from "@/components/ui-custom/MetricCard";
 import { SectionHeader } from "@/components/ui-custom/SectionHeader";
-import { ShieldAlert, Activity, AlertTriangle, ShieldHalf } from "lucide-react";
+import { ShieldAlert, Activity, AlertTriangle, ShieldHalf, Info, Terminal } from "lucide-react";
 import { useDashboardKPIs } from "@/hooks/useDashboardData";
 import { RecentAlertsList } from "@/components/ui-custom/RecentAlertsList";
 import { LiveEventFeed } from "@/components/ui-custom/LiveEventFeed";
@@ -47,6 +47,7 @@ export function Dashboard() {
   }
 
   const { alertStats, eventStats, ruleStats, riskScore } = data;
+  const isFreshTenant = !eventStats?.total || eventStats?.total === 0;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
@@ -68,6 +69,25 @@ export function Dashboard() {
         </div>
       </div>
       
+      {isFreshTenant && (
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-5 text-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Info className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-semibold text-foreground">Isolated Workspace Provisioned</h4>
+              <p className="text-muted-foreground text-xs mt-0.5">
+                This organization has not yet ingested security events. Once telemetry is ingested or evaluation sample data is loaded via the manual seeder script, analytics, alerts, attack chains, and risk trends will appear automatically.
+              </p>
+            </div>
+          </div>
+          <Button asChild size="sm" variant="outline" className="text-xs shrink-0 border-primary/30 text-primary hover:bg-primary/10">
+            <Link to="/dashboard/hunting">
+              <Terminal className="w-3.5 h-3.5 mr-1.5" /> Event Explorer
+            </Link>
+          </Button>
+        </div>
+      )}
+
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard 
           title="Total Events" 
