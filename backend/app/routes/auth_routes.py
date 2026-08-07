@@ -105,6 +105,22 @@ async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
     from sqlalchemy.orm import selectinload
     from app.models import OrganizationMembership
 
+    # Auto-provision evaluation demo tenant on login if missing
+    if credentials.username == "demo_admin" and credentials.password == "demo123":
+        user_check = await db.execute(select(User).where(User.username == "demo_admin"))
+        if not user_check.scalar_one_or_none():
+            try:
+                from data.seed_database import get_or_create_demo_tenant, seed_events, seed_attack_chains, seed_compliance_violations, seed_ml_metrics
+                org, u_name, p_word = await get_or_create_demo_tenant(db, "demo-soc", "SentriX Demo SOC", "demo_admin", "demo123")
+                await seed_events(db, org.id, 300)
+                await seed_attack_chains(db, org.id)
+                await seed_compliance_violations(db, org.id)
+                await seed_ml_metrics(db)
+                await db.commit()
+            except Exception as e:
+                import logging
+                logging.getLogger("siem.auth").warning(f"Login auto-provision failed: {e}")
+
     # Find user and eager load memberships
     result = await db.execute(
         select(User).options(selectinload(User.memberships)).where(User.username == credentials.username)
