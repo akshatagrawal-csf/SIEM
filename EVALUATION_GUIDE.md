@@ -274,28 +274,33 @@ Every table (`security_events`, `alerts`, `detection_rules`, `attack_chains`, `c
 
 ## 13. Live Demonstration Script
 
-### Scenario A: Live Organization Registration (Self-Service)
+### Scenario A: Live Arbitrary Organization Registration (Self-Service)
 1. **Open Landing Page:** Navigate to `http://localhost:5173`. Click **Get Started**.
-2. **Register Arbitrary Org:** Enter any details requested by faculty:
-   - Username: `faculty_demo`
+2. **Register Arbitrary Org:** Enter any organization name requested live by faculty:
+   - Username: `faculty_admin`
    - Password: `SecurePassword123!`
-   - Organization Name: `XYZ Company`
-   - Slug: `xyz-company`
+   - Organization Name: `XYZ Corporation` (or any custom name)
+   - Slug: `xyz-corporation` (auto-suggested or editable)
 3. **Submit Registration:** Explain that `POST /api/auth/register` atomically creates User, Organization, and `OrganizationMembership(role='admin')`.
-4. **Explain Empty Tenant:** View the fresh `/dashboard`. Explain: *"A newly created organization starts with an empty, isolated workspace to guarantee tenant data privacy. Security telemetry appears after logs are ingested."*
+4. **Explain Empty Tenant:** View the fresh `/dashboard`. Explain: *"A newly created organization starts with 0 events, 0 alerts, and 0 incidents to guarantee strict tenant isolation. Security telemetry appears automatically once logs are ingested into this workspace."*
 
-### Scenario B: Seeded Demonstration Workspace
-1. **Optional Local Seeder:** Terminal command:
-   ```bash
-   cd backend
-   python -m data.seed_database --org-slug xyz-company --events 300
-   ```
-2. **Refresh Dashboard:** Demonstrate executive KPI cards, severity pie charts, and live event feeds.
-3. **Demonstrate Modules:**
-   - **Threat Hunting (`/dashboard/hunting`):** Search by IP or filter by `Critical` severity.
-   - **Detection Rules (`/dashboard/rules`):** Show active rule conditions.
-   - **Attack Chains (`/dashboard/analytics/attack-chains`):** Show interactive kill-chain graph.
-   - **Incidents (`/dashboard/incidents`):** Show incident drawer & containment recommendations.
+### Scenario B: Seeded Demonstration Organization Walkthrough
+1. **Login as Demo Org:** Navigate to `/login`. Sign in using the pre-populated evaluation tenant credentials:
+   - Username: `demo_admin`
+   - Password: `demo123`
+   - Organization: `SentriX Demo SOC` (`slug: demo-soc`)
+2. **Demonstrate Complete SIEM Workflow:**
+   - **SOC Dashboard (`/dashboard`):** Show total event volume (400+ events), active critical alerts, alert severity distribution pie chart, and live event feed.
+   - **Threat Hunting (`/dashboard/hunting`):** Search logs by IP address or filter by `Critical` severity.
+   - **Alerts (`/dashboard/alerts`):** Search, filter, and triage real-time alerts.
+   - **Detection Rules (`/dashboard/rules`):** Show active rule conditions (SSH Brute Force, Privilege Escalation).
+   - **Attack Chains (`/dashboard/analytics/attack-chains`):** Show interactive kill-chain graph tracing correlated multi-stage attack storylines.
+   - **Incidents & Recommendations (`/dashboard/incidents`):** Open incident cases and explain host isolation and credential revocation recommendations.
+3. **Explain Processing Lifecycle:**
+   - **How Events Become Alerts:** Ingested logs matching `DetectionRule` conditions or high ML anomaly scores generate `Alert` records.
+   - **How Alerts Become Incidents:** High-severity or multi-stage alert bundles escalate into managed `Incident` cases.
+   - **How Attack Chains Are Created:** The correlation engine groups alerts sharing entity attributes (`source_ip`, `username`) within time windows.
+   - **How Organizations Remain Isolated:** All ORM queries append `.where(Model.org_id == auth_user.org_id)` based on verified JWT claims.
 
 ---
 
