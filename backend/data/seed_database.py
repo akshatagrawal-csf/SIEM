@@ -256,6 +256,35 @@ async def get_or_create_demo_tenant(session, org_slug: str, org_name: str, usern
     return org, username, password
 
 
+async def seed_demo_tenant_if_needed(
+    org_slug: str = "demo-soc",
+    org_name: str = "SentriX Demo SOC",
+    username: str = "demo_admin",
+    password: str = "demo123",
+    events: int = 300
+):
+    """Ensures the evaluation demo tenant and dataset exist on application startup."""
+    if os.getenv("TESTING"):
+        return
+
+    try:
+        async with async_session() as session:
+            user_res = await session.execute(select(User).where(User.username == username))
+            if user_res.scalars().first():
+                return  # Demo account already exists
+
+            async with session.begin():
+                org, u_name, p_word = await get_or_create_demo_tenant(session, org_slug, org_name, username, password)
+                await seed_events(session, org.id, events)
+                await seed_attack_chains(session, org.id)
+                await seed_compliance_violations(session, org.id)
+                await seed_ml_metrics(session)
+            await session.commit()
+            logger.info(f"[OK] Auto-seeded evaluation demo tenant '{org_name}' (username='{username}') for deployment readiness.")
+    except Exception as e:
+        logger.warning(f"[WARN] Automatic demo tenant seeding skipped/failed: {e}")
+
+
 async def main():
     if os.getenv("TESTING"):
         raise RuntimeError("Refusing to seed database while TESTING environment variable is set!")
