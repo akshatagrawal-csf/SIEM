@@ -79,6 +79,18 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
         )
         db.add(new_membership)
 
+        # If registering the evaluation demo organization, seed evaluation telemetry
+        if user_data.org_slug == "demo-soc":
+            try:
+                from data.seed_database import seed_events, seed_attack_chains, seed_compliance_violations, seed_ml_metrics
+                await seed_events(db, new_org.id, 300)
+                await seed_attack_chains(db, new_org.id)
+                await seed_compliance_violations(db, new_org.id)
+                await seed_ml_metrics(db)
+            except Exception as e:
+                import logging
+                logging.getLogger("siem.auth").warning(f"Demo seeding failed on registration: {e}")
+
     await db.refresh(new_user)
     return new_user
 
