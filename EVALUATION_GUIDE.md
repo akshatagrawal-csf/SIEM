@@ -1,16 +1,16 @@
-# SentriX — Final Project Evaluation & Faculty Manual
+# SentriX — Final Project Evaluation Manual & Faculty Guide
 
 ---
 
-## 1. Project Overview
-> "SentriX is a full-stack, multi-tenant Security Information and Event Management (SIEM) and security analytics platform. It enables organizations to centralize security telemetry, evaluate real-time detection rules, detect behavioral anomalies using machine learning, correlate multi-stage attack chains, manage incidents, monitor regulatory compliance, and track risk trends — all within strict multi-tenant data boundaries."
+## 1. Project Introduction
+> "SentriX is a full-stack, multi-tenant Security Information and Event Management (SIEM) and security analytics platform. It enables organizations to centralize security telemetry, evaluate real-time detection rules, detect behavioral anomalies using machine learning, correlate multi-stage attack chains, manage incidents, monitor regulatory compliance, and track risk trends — all enforced by strict multi-tenant data boundaries."
 
 **Core Objective:** Provide security engineering teams and SOC analysts with an intelligent, enterprise-ready Security Operations Center (SOC) console capable of isolating organizational security telemetry while automating threat detection and attack correlation.
 
 ---
 
 ## 2. Problem Statement
-Digital enterprises generate millions of security logs every day across cloud services, firewalls, operating systems, and endpoints.
+Modern digital enterprises generate millions of security logs every day across cloud services, firewalls, operating systems, and endpoints.
 
 **The Key Challenges:**
 1. **Log Fatigue:** Security teams are overwhelmed by raw, unstructured log lines and cannot identify active intrusions manually.
@@ -78,71 +78,109 @@ Digital enterprises generate millions of security logs every day across cloud se
 
 ---
 
-## 6. Database Architecture & Tenant Isolation
-
-### Where Data is Stored
-* **Development Mode:** Stored locally in SQLite at `backend/siem.db`. Zero external DB setup required.
-* **Production Mode:** Stored in PostgreSQL on Render when `USE_SQLITE=False` and `DATABASE_URL` are configured.
-
-### How Tenant Data is Separated
-* Every database table (`security_events`, `alerts`, `detection_rules`, `attack_chains`, `compliance_violations`) includes an explicit, non-nullable `org_id` column.
-* When a user logs in, their authenticated `org_id` and `role` are embedded inside their verified JWT token.
-* All backend SQLAlchemy queries explicitly enforce `.where(Model.org_id == auth_user.org_id)`. Client requests cannot alter or tamper with `org_id`.
-
-### How Faculty Can Inspect the Database
-1. **DB Browser for SQLite (GUI):** Open `backend/siem.db` in DB Browser to view tables (`organizations`, `users`, `security_events`, etc.).
-2. **Terminal Python One-Liner:**
-   ```bash
-   python -c "import sqlite3; con = sqlite3.connect('backend/siem.db'); print('Organizations:', con.execute('SELECT name, slug FROM organizations').fetchall())"
-   ```
-
----
-
-## 7. Complete Website Workflow
+## 6. Folder Structure
 
 ```text
- Landing Page (Public Portal)
-             │
-             ▼
- Organization Signup (/signup)
-             │
-             ▼
- Automatic Admin Login (/login)
-             │
-             ▼
- SOC Dashboard (/dashboard)
-             │
- ┌───────────┼───────────┬───────────┐
- ▼           ▼           ▼           ▼
-Alerts   Detection    Attack     Threat
-         Rules        Chains     Hunting
- │           │           │           │
- └───────────┼───────────┴───────────┘
-             ▼
-  Incidents & Containment
-             ▼
-     Settings & Workspace Info
-             ▼
-       Logout Session
+SIEM/
+├── backend/
+│   ├── app/
+│   │   ├── auth.py             # JWT generation, bcrypt hashing & auth dependencies
+│   │   ├── config.py           # Pydantic environment configuration
+│   │   ├── database.py         # SQLAlchemy async engine & session management
+│   │   ├── main.py             # FastAPI entrypoint & middleware configuration
+│   │   ├── models.py           # SQLAlchemy ORM schemas with org_id FKs
+│   │   ├── schemas.py          # Pydantic validation request/response DTOs
+│   │   ├── routes/             # API route handlers (auth, events, rules, chains, etc.)
+│   │   └── services/           # ML classification & correlation engines
+│   ├── data/
+│   │   └── seed_database.py    # Multi-tenant evaluation database seeder
+│   └── tests/                  # Pytest test suite (77 passing tests)
+├── frontend/
+│   ├── src/
+│   │   ├── api/                # Axios HTTP client & API service calls
+│   │   ├── components/         # Reusable UI components & custom charts
+│   │   ├── layouts/            # RootLayout, Sidebar & TopNav navigation
+│   │   ├── pages/              # View pages (Dashboard, Hunting, Rules, Chains, Settings)
+│   │   ├── routes/             # React Router routing configuration
+│   │   └── store/              # Zustand authentication & session store
+│   ├── package.json            # Node.js dependencies
+│   └── vite.config.ts          # Vite bundler configuration
+├── EVALUATION_GUIDE.md         # Faculty evaluation & presentation manual
+├── README.md                   # Repository documentation
+└── docker-compose.yml          # Containerized deployment manifest
 ```
 
 ---
 
-## 8. Purpose of Every Module
+## 7. Database Design & Tables
+
+* `users`: User authentication accounts (`id`, `username`, `password_hash`, `role`, `is_active`).
+* `organizations`: Tenant organizations (`id`, `name`, `slug`, `status`, `created_at`).
+* `organization_memberships`: Links users to organizations (`id`, `user_id`, `org_id`, `role`).
+* `security_events`: Normalised event telemetry (`id`, `org_id`, `timestamp`, `source_ip`, `destination_ip`, `event_type`, `severity`, `risk_score`, `ml_prediction`).
+* `detection_rules`: Rule conditions (`id`, `org_id`, `name`, `description`, `condition`, `severity`, `is_active`).
+* `alerts`: Triggered rule/ML alerts (`id`, `org_id`, `rule_id`, `title`, `severity`, `status`).
+* `attack_chains`: Correlated attack storylines (`id`, `org_id`, `name`, `source_ip`, `target_system`, `severity`, `risk_score`, `status`).
+* `attack_chain_stages`: Attack chain steps (`id`, `org_id`, `chain_id`, `stage_number`, `attack_type`, `description`).
+* `compliance_violations`: Audit violations (`id`, `org_id`, `violation_type`, `policy`, `severity`, `status`).
+* `ml_model_metrics`: Machine learning model stats (`id`, `model_name`, `accuracy`, `precision_score`, `recall`, `f1_score`).
+
+---
+
+## 8. Authentication Flow
+
+1. **User Registration:** `POST /api/auth/register` creates the `User` with bcrypt password hashing, the `Organization`, and `OrganizationMembership(role='admin')` atomically.
+2. **User Login:** `POST /api/auth/login` verifies credentials with `bcrypt.checkpw()`. Upon success, issues an HS256 JWT token signed with `user_id`, `org_id`, and `role`.
+3. **Session Persistence:** Token stored in client `localStorage` and Zustand state, sent via `Authorization: Bearer <token>` header for subsequent requests.
+4. **Route Protection:** FastAPI `get_current_user` dependency verifies signature and token expiry, rejecting invalid requests with HTTP 401.
+
+---
+
+## 9. Multi-Tenant Security & Isolation
+
+```text
+  Tenant A Workspace                   Tenant B Workspace
+(UPES Cyber Security Lab)             (Acme Security Corp)
+         │                                    │
+         ▼                                    ▼
+ User A (admin / analyst)             User B (admin / analyst)
+         │                                    │
+         ▼                                    ▼
+ JWT Claim (org_id = A)               JWT Claim (org_id = B)
+         │                                    │
+         └──────────────────┬─────────────────┘
+                            │
+                            ▼
+           FastAPI Backend Middleware Dependencies
+            (auth_user = get_current_user(token))
+                            │
+          ┌─────────────────┴─────────────────┐
+          ▼                                   ▼
+ SQLAlchemy Query Scoping             SQLAlchemy Query Scoping
+ (.where(Model.org_id == A.id))       (.where(Model.org_id == B.id))
+```
+
+* **Query Isolation:** All backend ORM queries append `.where(Model.org_id == auth_user.org_id)`.
+* **Tamper Prevention:** Client requests cannot pass or override `org_id` in request bodies or parameters; backend relies strictly on verified JWT claims.
+* **Role Authority:** `OrganizationMembership.role` governs RBAC permissions (`admin`, `analyst`, `manager`).
+
+---
+
+## 10. Purpose of Every Module
 
 ### 1. Dashboard (`/dashboard`)
-* **Purpose:** Provides an executive overview of the organization's security posture.
+* **Purpose:** Provides an executive overview of organizational security posture.
 * **Input:** Aggregated event counts, alert severity stats, active rule counts, risk scores.
 * **Output:** KPI metric cards, severity pie charts, live event feeds, and recent alerts.
 * **Who Uses It:** CISOs, SOC Managers, Lead Security Analysts.
-* **Example:** Checking total event volume (e.g. 10,000 events) and active critical alerts.
+* **Example:** Checking total event volume and active critical alerts.
 
-### 2. Event Explorer / Threat Hunting (`/dashboard/hunting`)
-* **Purpose:** High-throughput search and investigation console for security logs.
-* **Input:** Raw ingested `SecurityEvent` log payloads.
-* **Output:** Paginated, filterable table supporting search by IP address, username, severity, and event type.
-* **Who Uses It:** Threat Hunters, Incident Responders.
-* **Example:** Searching for all events involving IP `45.33.32.156` or filtering for `Critical` severity logs.
+### 2. Alerts (`/dashboard/alerts`)
+* **Purpose:** Displays real-time security alerts generated by rule matches and ML anomaly scoring.
+* **Input:** Rule match triggers and ML anomaly scores.
+* **Output:** Prioritized alert lists with severity badges (`Critical`, `High`, `Medium`, `Low`).
+* **Who Uses It:** Tier-1 and Tier-2 SOC Analysts.
+* **Example:** Triaging a *Critical* severity alert triggered by an unauthorized admin login.
 
 ### 3. Detection Rules (`/dashboard/rules`)
 * **Purpose:** Configure automated detection rules that inspect incoming security events.
@@ -165,12 +203,12 @@ Alerts   Detection    Attack     Threat
 * **Who Uses It:** Senior SOC Analysts, Forensic Investigators.
 * **Example:** Tracing an adversary from Port Scanning → Brute Force → Privilege Escalation → Exfiltration. *Note: `GET /api/attack-chains` is strictly read-only.*
 
-### 6. Alerts (`/dashboard/alerts`)
-* **Purpose:** Centralizes alerts generated by rule matches and ML anomaly scoring.
-* **Input:** Rule match triggers and ML anomaly scores.
-* **Output:** Prioritized alert lists with severity badges (`Critical`, `High`, `Medium`, `Low`).
-* **Who Uses It:** Tier-1 and Tier-2 SOC Analysts.
-* **Example:** Triaging a *Critical* severity alert triggered by an unauthorized admin login.
+### 6. Threat Hunting (`/dashboard/hunting`)
+* **Purpose:** High-throughput search and investigation console for security logs.
+* **Input:** Raw ingested `SecurityEvent` log payloads.
+* **Output:** Paginated, filterable table supporting search by IP address, username, severity, and event type.
+* **Who Uses It:** Threat Hunters, Incident Responders.
+* **Example:** Searching for all events involving IP `45.33.32.156` or filtering for `Critical` severity logs.
 
 ### 7. Incidents & Recommendations (`/dashboard/incidents`)
 * **Purpose:** Manage security incident cases and review risk-based containment guidance.
@@ -179,21 +217,7 @@ Alerts   Detection    Attack     Threat
 * **Who Uses It:** Incident Response Team.
 * **Example:** Following recommendation guidance to *Isolate Compromised Host 10.0.1.15*.
 
-### 8. Compliance Violation Monitoring (`/dashboard/analytics`)
-* **Purpose:** Tracks policy violations against ISO-27001, SOC2, and PCI-DSS controls.
-* **Input:** Policy breach events (after-hours access, unencrypted file transfers).
-* **Output:** Compliance violation audit log table.
-* **Who Uses It:** Compliance Officers, Security Auditors.
-* **Example:** Auditing an *After-Hours Access* policy violation for user `john.doe`.
-
-### 9. ML Security Analytics (`/dashboard/analytics`)
-* **Purpose:** Evaluates machine learning models for behavioral anomaly scoring.
-* **Input:** Pre-trained Random Forest and Decision Tree classifiers.
-* **Output:** Model performance comparison metrics (Accuracy, Precision, Recall, F1-Score).
-* **Who Uses It:** ML Security Engineers.
-* **Example:** Viewing Random Forest accuracy (94.3%) and F1-score (94.4%).
-
-### 10. Settings & System Info (`/dashboard/settings`)
+### 8. Settings & System Info (`/dashboard/settings`)
 * **Purpose:** Shows authenticated user info, active organization role, tenant security parameters, and database storage location.
 * **Input:** Active session JWT and user state store.
 * **Output:** User profile card, tenant boundary card, database path card (`backend/siem.db`), and enterprise roadmap.
@@ -202,55 +226,92 @@ Alerts   Detection    Attack     Threat
 
 ---
 
-## 9. Real Organization Test Cases
+## 11. Complete Website Workflow
 
-### TEST CASE 1: Enterprise SOC (ABC Bank)
-* **Organization:** ABC Bank (`slug: abc-bank`)
-* **Admin:** Registers organization live on SentriX.
-* **SOC Analyst:** Logs into the isolated `abc-bank` workspace.
-* **Log Ingestion:** 300 firewall and authentication logs arrive.
-* **Rule Evaluation:** Detection Rules flag multiple SSH brute-force attempts.
-* **Attack Chains:** Attack correlation engine links sequential brute-force attempts with privilege escalation to form a ransomware kill-chain graph.
-* **Incident Containment:** SOC team opens the Incident case and applies host isolation recommendations.
-* **Outcome:** Dashboard metrics and severity charts update automatically for `abc-bank`.
-
-### TEST CASE 2: Campus Network (UPES Security Lab)
-* **Organization:** UPES Security Lab (`slug: upes-security-lab`)
-* **Admin:** Creates organization through `/signup`.
-* **Network Admin:** Logs into the clean, empty workspace.
-* **Student Telemetry:** Student machines generate web portal and SSH authentication logs.
-* **Alert Generation:** Rule engine detects 50+ failed logins within 5 minutes from IP `45.33.32.156`.
-* **Attack Chain:** Correlation engine creates an ATT&CK storyline for Credential Stuffing.
-* **Security Response:** Security team investigates via Threat Hunting (`/dashboard/hunting`) and blocks the attacker IP.
-* **Outcome:** Dashboard reflects clean tenant isolation; zero data leaks to/from `abc-bank`.
+```text
+ Landing Page (Public Portal)
+             │
+             ▼
+ Organization Signup (/signup)
+             │
+             ▼
+ Organization Created & Automatic Admin Login (/login)
+             │
+             ▼
+ SOC Dashboard (/dashboard)
+             │
+ ┌───────────┼───────────┬───────────┐
+ ▼           ▼           ▼           ▼
+Threat    Detection   Alerts      Attack
+Hunting   Rules                   Chains
+ │           │           │           │
+ └───────────┼───────────┴───────────┘
+             ▼
+  Incidents & Containment
+             ▼
+       Logout Session
+```
 
 ---
 
-## 10. Live Demonstration Script
+## 12. Database Explanation & Inspection Guide
 
-### Demo Option A: Live Organization Creation (Self-Service)
-1. **Open Landing Page:** `http://localhost:5173`. Click **Get Started**.
-2. **Register Arbitrary Org:** Enter any Name (e.g., *UPES Security Lab*), Username (`lab_admin`), Password (`SecurePassword123!`), and Slug (`upes-security-lab`).
+### Storage Architecture
+* **Local Development:** SQLite file at `backend/siem.db` (zero external DB config required).
+* **Production Deployment:** PostgreSQL on Render when `DATABASE_URL` environment variables are configured.
+
+### How Every Table is Isolated
+Every table (`security_events`, `alerts`, `detection_rules`, `attack_chains`, `compliance_violations`) has a non-nullable `org_id` column. When a query executes, SQLAlchemy appends `.where(Model.org_id == auth_user.org_id)`.
+
+### How Faculty Can Inspect the Database
+1. **GUI Method (DB Browser for SQLite):** Open `backend/siem.db` in DB Browser to view tables (`organizations`, `users`, `security_events`, etc.).
+2. **Terminal Python Command:**
+   ```bash
+   python -c "import sqlite3; con = sqlite3.connect('backend/siem.db'); print('Organizations:', con.execute('SELECT name, slug FROM organizations').fetchall())"
+   ```
+
+---
+
+## 13. Live Demonstration Script
+
+### Scenario A: Live Organization Registration (Self-Service)
+1. **Open Landing Page:** Navigate to `http://localhost:5173`. Click **Get Started**.
+2. **Register Arbitrary Org:** Enter any details requested by faculty:
+   - Username: `faculty_demo`
+   - Password: `SecurePassword123!`
+   - Organization Name: `XYZ Company`
+   - Slug: `xyz-company`
 3. **Submit Registration:** Explain that `POST /api/auth/register` atomically creates User, Organization, and `OrganizationMembership(role='admin')`.
-4. **Explain Empty Tenant:** Show the fresh `/dashboard`. Explain: *"A new organization starts empty to guarantee strict tenant isolation. Security data appears once telemetry is ingested."*
+4. **Explain Empty Tenant:** View the fresh `/dashboard`. Explain: *"A newly created organization starts with an empty, isolated workspace to guarantee tenant data privacy. Security telemetry appears after logs are ingested."*
 
-### Demo Option B: Feature Demonstration (Seeded Workspace)
+### Scenario B: Seeded Demonstration Workspace
 1. **Optional Local Seeder:** Terminal command:
    ```bash
    cd backend
-   python -m data.seed_database --org-slug upes-security-lab --events 300
+   python -m data.seed_database --org-slug xyz-company --events 300
    ```
-2. **Refresh Dashboard:** Demonstrate executive KPI cards, severity distribution charts, and live event feeds.
+2. **Refresh Dashboard:** Demonstrate executive KPI cards, severity pie charts, and live event feeds.
 3. **Demonstrate Modules:**
-   - **Event Explorer (`/dashboard/hunting`):** Search by IP or filter by `Critical` severity.
-   - **Detection Rules (`/dashboard/rules`):** Explain active rule conditions.
+   - **Threat Hunting (`/dashboard/hunting`):** Search by IP or filter by `Critical` severity.
+   - **Detection Rules (`/dashboard/rules`):** Show active rule conditions.
    - **Attack Chains (`/dashboard/analytics/attack-chains`):** Show interactive kill-chain graph.
    - **Incidents (`/dashboard/incidents`):** Show incident drawer & containment recommendations.
-   - **Settings (`/dashboard/settings`):** Show user profile, tenant boundaries, and `backend/siem.db` path.
 
 ---
 
-## 11. Common Faculty / Viva Questions & Code-Accurate Answers
+## 14. Two Practical Use Cases (Documented Guide Only)
+
+### USE CASE 1: Enterprise SOC (ABC Bank)
+* **Organization:** ABC Bank (`slug: abc-bank`)
+* **Workflow:** Admin registers organization → SOC analysts login → Firewall/server logs arrive → Detection Rules inspect logs → Alerts generated → Attack Chains correlate ransomware activity → Incidents created → SOC team applies host isolation recommendations → Dashboard updates automatically.
+
+### USE CASE 2: Campus Network (UPES Security Lab)
+* **Organization:** UPES Security Lab (`slug: upes-security-lab`)
+* **Workflow:** University creates organization → Network admin logs in → Students generate authentication logs → 50+ failed login attempts detected → Alert created → Attack Chain correlates brute-force attempt → Security team blocks attacker IP → Threat Hunting shows investigation history.
+
+---
+
+## 15. Faculty Viva Questions & Code-Accurate Answers (20 Questions)
 
 #### Q1: What problem does SentriX solve?
 **A:** SentriX consolidates scattered security logs, evaluates detection rules in real time, classifies ML anomalies, and correlates disconnected alerts into visual attack chains.
@@ -314,12 +375,7 @@ Alerts   Detection    Attack     Threat
 
 ---
 
-## 12. Deployment Architecture
-* **Frontend:** Hosted on Vercel (`siem-delta.vercel.app`). Built as a static React SPA.
-* **Backend:** Hosted on Render as a persistent web service running FastAPI via Uvicorn.
-* **API Routing:** Frontend connects to the Render backend via `VITE_API_URL` environment variable configured during Vercel build.
-
----
-
-## 13. Final 30-Second Presentation Conclusion
-> "In conclusion, SentriX delivers a complete, multi-tenant SIEM solution combining real-time log ingestion, rule-based threat detection, ML anomaly scoring, attack correlation graphs, and automated remediation guidance. By enforcing strict JWT-level tenant isolation, SentriX enables organizations to monitor and protect their digital assets with total data privacy."
+## 16. Deployment & Conclusion
+* **Deployment:** Frontend on Vercel (`siem-delta.vercel.app`), Backend on Render. API base URL configured via `VITE_API_URL`.
+* **Conclusion (30 Seconds):**
+  > "In conclusion, SentriX delivers a complete, multi-tenant SIEM solution combining real-time log ingestion, rule-based threat detection, ML anomaly scoring, attack correlation graphs, and automated remediation guidance. By enforcing strict JWT-level tenant isolation, SentriX enables organizations to monitor and protect their digital assets with total data privacy."

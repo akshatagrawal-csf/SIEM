@@ -70,48 +70,21 @@ export function Dashboard() {
       </div>
       
       {isFreshTenant && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-5 text-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <Info className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
-              <div>
-                <h4 className="font-semibold text-foreground">Isolated Workspace Provisioned</h4>
-                <p className="text-muted-foreground text-xs mt-0.5 leading-relaxed">
-                  This organization has just been created. Each organization starts with an isolated workspace. Security data appears automatically after telemetry is ingested. This demonstrates strict tenant isolation.
-                </p>
-              </div>
-            </div>
-            <Button asChild size="sm" variant="outline" className="text-xs shrink-0 border-primary/30 text-primary hover:bg-primary/10">
-              <Link to="/dashboard/hunting">
-                <Terminal className="w-3.5 h-3.5 mr-1.5" /> Event Explorer
-              </Link>
-            </Button>
-          </div>
-
-          <div className="p-5 rounded-xl border border-border/50 bg-card/60 backdrop-blur-sm space-y-4">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground font-mono">
-              How Organizations Use SentriX
-            </h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
-              <div className="p-3.5 rounded-lg border border-border/40 bg-muted/20 space-y-2">
-                <div className="font-semibold text-primary text-xs font-sans flex items-center justify-between">
-                  <span>USE CASE 1: Enterprise SOC (ABC Bank)</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground leading-normal">
-                  Admin registers organization &rarr; SOC analysts login &rarr; Firewall/server logs arrive &rarr; Detection Rules inspect logs &rarr; Alerts generated &rarr; Attack Chains correlate attacks &rarr; Incidents created &rarr; SOC investigates &rarr; Dashboard updates
-                </p>
-              </div>
-
-              <div className="p-3.5 rounded-lg border border-border/40 bg-muted/20 space-y-2">
-                <div className="font-semibold text-accent text-xs font-sans flex items-center justify-between">
-                  <span>USE CASE 2: Campus Network (University Network)</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground leading-normal">
-                  University creates organization &rarr; Network admin logs in &rarr; Students generate auth logs &rarr; Failed login attempts detected &rarr; Alerts generated &rarr; Attack Chains correlate brute-force attempts &rarr; Security team blocks attacker &rarr; Dashboard reflects activity
-                </p>
-              </div>
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-5 text-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Info className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-semibold text-foreground">Isolated Workspace Provisioned</h4>
+              <p className="text-muted-foreground text-xs mt-0.5 leading-relaxed">
+                No security events are available yet. Once logs are ingested into this organization, dashboards, alerts, attack chains, incidents and analytics will appear automatically.
+              </p>
             </div>
           </div>
+          <Button asChild size="sm" variant="outline" className="text-xs shrink-0 border-primary/30 text-primary hover:bg-primary/10">
+            <Link to="/dashboard/hunting">
+              <Terminal className="w-3.5 h-3.5 mr-1.5" /> Event Explorer
+            </Link>
+          </Button>
         </div>
       )}
 
