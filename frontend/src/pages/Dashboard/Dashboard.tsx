@@ -47,7 +47,17 @@ export function Dashboard() {
   }
 
   const { alertStats, eventStats, ruleStats, riskScore } = data;
-  const isFreshTenant = !eventStats?.total || eventStats?.total === 0;
+  const totalEvents = eventStats?.total_events ?? eventStats?.total ?? 0;
+  const activeAlerts = alertStats?.total_alerts ?? alertStats?.total_active ?? alertStats?.total ?? 0;
+  const criticalAlerts = alertStats?.critical ?? alertStats?.severity_distribution?.critical ?? 0;
+  const activeRules = ruleStats?.total ?? ruleStats?.active ?? 0;
+  const severityData = alertStats?.severity_distribution || {
+    critical: alertStats?.critical || 0,
+    high: alertStats?.high || 0,
+    medium: alertStats?.medium || 0,
+    low: alertStats?.low || 0,
+  };
+  const isFreshTenant = totalEvents === 0;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
@@ -91,25 +101,25 @@ export function Dashboard() {
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard 
           title="Total Events" 
-          value={eventStats?.total?.toLocaleString() || "0"} 
+          value={totalEvents.toLocaleString()}
           icon={<Activity className="h-4 w-4 text-info" />}
           description="All time ingested"
         />
         <MetricCard 
           title="Active Alerts" 
-          value={alertStats?.total_active?.toLocaleString() || "0"} 
+          value={activeAlerts.toLocaleString()}
           icon={<ShieldAlert className="h-4 w-4 text-warning" />}
           description="Awaiting triage"
         />
         <MetricCard 
           title="Critical Alerts" 
-          value={alertStats?.severity_distribution?.critical?.toLocaleString() || "0"} 
+          value={criticalAlerts.toLocaleString()}
           icon={<AlertTriangle className="h-4 w-4 text-destructive" />}
           description="Requires immediate action"
         />
         <MetricCard 
           title="Detection Rules" 
-          value={ruleStats?.total?.toLocaleString() || "0"} 
+          value={activeRules.toLocaleString()}
           icon={<ShieldHalf className="h-4 w-4 text-primary" />}
           description="Total rules active"
         />
@@ -122,7 +132,7 @@ export function Dashboard() {
         <div className="rounded-xl border border-border/50 bg-card shadow-sm p-6 lg:col-span-1 flex flex-col h-[500px]">
           <SectionHeader title="Alerts by Severity" />
           <div className="flex-1 min-h-0 mt-4 relative">
-             <SeverityChart data={alertStats?.severity_distribution || {}} />
+             <SeverityChart data={severityData} />
              {/* Risk Score Overlay in Center (Optional visually pleasing addition) */}
              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-3xl font-heading font-bold">{Math.round(riskScore?.avg_score || 0)}</span>
