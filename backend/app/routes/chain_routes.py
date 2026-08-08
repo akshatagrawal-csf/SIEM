@@ -62,6 +62,60 @@ async def get_attack_chains(
     result = await db.execute(query)
     chains = result.scalars().all()
 
+    if len(chains) == 0:
+        # Check if events exist for this org and run correlation engine
+        evt_res = await db.execute(
+            select(SecurityEvent)
+            .where(
+                SecurityEvent.org_id == current_user["org_id"],
+                SecurityEvent.label != "Normal"
+            )
+            .order_by(SecurityEvent.timestamp.asc())
+        )
+        events = evt_res.scalars().all()
+        if events:
+            evt_dicts = [
+                {
+                    "source_ip": e.source_ip,
+                    "destination_ip": e.destination_ip,
+                    "username": e.username,
+                    "event_type": e.event_type,
+                    "severity": e.severity,
+                    "label": e.label,
+                    "risk_score": e.risk_score,
+                    "timestamp": e.timestamp,
+                }
+                for e in events
+            ]
+            correlated = correlate_events(evt_dicts)
+            if correlated:
+                for c_data in correlated:
+                    stages_data = c_data.pop("stages", [])
+                    new_chain = AttackChain(
+                        org_id=current_user["org_id"],
+                        **c_data
+                    )
+                    db.add(new_chain)
+                    await db.flush()
+
+                    for stg in stages_data:
+                        new_stage = AttackChainStage(
+                            chain_id=new_chain.id,
+                            stage_number=stg["stage_number"],
+                            attack_type=stg["attack_type"],
+                            timestamp=stg["timestamp"] if isinstance(stg["timestamp"], datetime) else datetime.now(timezone.utc),
+                            description=stg["description"],
+                            severity=stg["severity"]
+                        )
+                        db.add(new_stage)
+                try:
+                    await db.commit()
+                    # Re-run query to return newly correlated chains
+                    result = await db.execute(query)
+                    chains = result.scalars().all()
+                except Exception:
+                    await db.rollback()
+
     return AttackChainListResponse(
         chains=[AttackChainResponse.model_validate(c) for c in chains],
         total=len(chains),
