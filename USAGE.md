@@ -1,20 +1,64 @@
 # 🛡️ SentriX SIEM — Complete Presentation & Usage Manual
 
-This guide explains how to start, present, and explain the **SentriX SIEM Analytics System** for your evaluation or demonstration tomorrow.
+This guide explains how to start, present, and demonstrate the **SentriX SIEM Analytics System** for your evaluation or demonstration tomorrow — both on your **Live Deployed Site (Vercel + Render)** and locally.
 
 ---
 
-## 🚀 Part 1: How to Start the App (3 Commands)
+## 🌐 Live Deployed Deployment vs Local Setup
+
+SentriX is fully production-deployed:
+* **Frontend:** Hosted on **Vercel** (`https://siem-delta.vercel.app`)
+* **Backend API:** Hosted on **Render** (e.g. `https://siem-backend.onrender.com` or your Render API URL)
+
+### 💡 YES! The Live Traffic Simulator works with your Deployed Site!
+You do **NOT** need to run the backend or frontend on your local machine to demonstrate the system! 
+You can run `traffic_sim.py` on your laptop, pointing it to your **Render backend API URL**. It will stream live security attack telemetry directly to Render, which updates your **live Vercel web app in real-time**!
+
+---
+
+## 🚀 Scenario A: Presenting on the LIVE Deployed Website (RECOMMENDED)
+
+### Step 1: Open Your Deployed App
+Navigate to **[https://siem-delta.vercel.app](https://siem-delta.vercel.app)** in your browser.
+
+### Step 2: Register a Fresh Organization
+1. Click **Sign Up** (or go to `https://siem-delta.vercel.app/signup`).
+2. Register a new user & organization:
+   - **Username:** `soc_admin`
+   - **Password:** `SecurePassword123!`
+   - **Organization Name:** `UPES Defense Lab`
+   - **Organization Slug:** `upes-defense`
+3. Click **Create Account**.
+4. You will be logged into your fresh, isolated workspace showing **0 Total Events** and **0 Alerts** (proving strict multi-tenant tenant data isolation).
+
+### Step 3: Run the Live Traffic Simulator Against Render
+Open a terminal on your laptop and run:
+
+```bash
+# Target your live Render backend URL:
+python traffic_sim.py --api https://<YOUR-RENDER-APP-NAME>.onrender.com --username soc_admin --password SecurePassword123! --speed 2
+```
+
+*(Replace `<YOUR-RENDER-APP-NAME>.onrender.com` with your exact Render backend URL, e.g. `https://siem-backend.onrender.com`)*
+
+### What Happens Live on the Deployed Vercel Site?
+1. The script authenticates against your live Render backend over HTTPS.
+2. It streams realistic attack scenarios (SSH brute force, port scans, data exfiltration, privilege escalation) directly to Render.
+3. Your Render backend evaluates rules, runs ML anomaly predictions, computes risk scores, and broadcasts WebSockets.
+4. **Anyone viewing `https://siem-delta.vercel.app` will see the Total Events counter, Active Alerts, and Risk Scores update live on the deployed site!**
+
+---
+
+## 💻 Scenario B: Running Everything Locally (Fallback)
+
+If you prefer to run locally on your laptop without an internet connection:
 
 ### 1. Start the Backend API Server
 Open Terminal #1:
 ```bash
 cd backend
-# Make sure virtual environment is active if using one
 python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
-* Backend starts at `http://localhost:8000`.
-* Interactive API Documentation (Swagger UI) is available at `http://localhost:8000/docs`.
 
 ### 2. Start the Frontend UI
 Open Terminal #2:
@@ -22,36 +66,22 @@ Open Terminal #2:
 cd frontend
 npm run dev
 ```
-* Frontend starts at `http://localhost:5173`.
-* You can also use the live deployed site: `https://siem-delta.vercel.app`.
 
-### 3. Open the Dashboard in Your Browser
-Navigate to `http://localhost:5173` (or your deployed URL).
-
----
-
-## 🔑 Part 2: Registering a Fresh Organization & Logging In
-
-1. Click **Sign Up** on the login page (or navigate to `/signup`).
-2. Fill in your details:
-   - **Username:** `presenter` (or any username)
-   - **Password:** `SecurePass123!`
-   - **Organization Name:** `UPES Defense Lab`
-   - **Organization Slug:** `upes-defense`
-3. Click **Create Account**.
-4. You will be logged in automatically and redirected to the **SOC Dashboard**.
-
-> **Important Presentation Note:**  
-> When you first log in with a newly created organization, your dashboard will show **0 Events** and **0 Alerts**. This is intentional and proves **strict multi-tenant isolation**—your organization has its own isolated workspace and database slice.
+### 3. Register & Start Traffic Simulator
+Open Terminal #3:
+```bash
+# Register at http://localhost:5173/signup, then run:
+python traffic_sim.py --api http://localhost:8000 --username soc_admin --password SecurePassword123! --speed 2
+```
 
 ---
 
-## 💾 Part 3: Where Org and Member Data Lives
+## 💾 Where Org and Member Data Lives
 
-* **Development DB Location:** `backend/siem.db` (SQLite database powered by SQLAlchemy 2.0 Async ORM).
-* **Production DB Location:** PostgreSQL 15 database hosted on Render / Cloud.
+* **Production Database (Render):** Managed PostgreSQL database connected via SQLAlchemy 2.0 Async ORM (`asyncpg`).
+* **Local Database:** SQLite file at `backend/siem.db` (`aiosqlite`).
 * **Tables:**
-  - `organizations`: Holds organization names, unique slugs, and status.
+  - `organizations`: Holds organization names, unique slugs, and active status.
   - `users`: Holds accounts, email, role (`admin`, `analyst`, `manager`), and bcrypt password hashes.
   - `organization_memberships`: Maps users to their organizations with explicit role constraints.
   - `security_events`: All ingested security logs scoped by `org_id`.
@@ -60,29 +90,7 @@ Navigate to `http://localhost:5173` (or your deployed URL).
 
 ---
 
-## ⚡ Part 4: Triggering Live Log Ingestion & Attack Simulation
-
-During your presentation, you will generate real live security events and watch them appear on the dashboard in real-time.
-
-Open Terminal #3 and run:
-```bash
-python traffic_sim.py --username presenter --password SecurePass123! --speed 2
-```
-
-### What Happens When You Run `traffic_sim.py`?
-1. The script authenticates against `POST /api/auth/login` and acquires a JWT token.
-2. It runs a 90-second repeating attack cycle that streams live JSON log events to `POST /api/events`:
-   - **0s–20s (Baseline):** Normal user traffic (HTTP requests, SSH logins).
-   - **20s–40s (Brute Force Attack):** Rapid failed SSH logins from suspicious external IPs (`185.220.101.35`).
-   - **40s–55s (Port Scan):** Sequential port probes across internal firewall boundaries.
-   - **55s–70s (Data Exfiltration):** Large outbound data transfers (50MB–800MB) to high-risk foreign countries (RU, CN).
-   - **70s–80s (Privilege Escalation):** Unauthorized administrative credential escalation attempts.
-   - **80s–90s (Cooldown):** Normal traffic resume.
-3. Every ingested log payload passes through the full real-time pipeline, and **WebSockets instantly push updates to your browser UI without refreshing the page!**
-
----
-
-## ⚙️ Part 5: End-to-End Attack Detection Architecture
+## ⚙️ End-to-End Attack Detection Architecture
 
 When an event payload arrives at `POST /api/events`, it flows through **5 automated processing layers**:
 
@@ -105,17 +113,9 @@ When an event payload arrives at `POST /api/events`, it flows through **5 automa
   5. WebSocket Broadcast ─────► Pushes telemetry directly to React frontend
 ```
 
-### The 5 Processing Layers Explained (For Verbal Pitch):
-
-1. **Rule Engine:** Evaluates incoming log fields against configurable JSON conditions (e.g., `event_type == "ssh_brute_force"` and `failed_attempts > 5`).
-2. **Machine Learning Classifier:** A trained **Random Forest** model inspects feature vectors (bytes transferred, port, protocol, failed attempts, country risk) and assigns a malicious confidence score (0.0 to 1.0).
-3. **Composite Risk Score:** Computes a normalized **0–100 risk score** using a weighted formula (see Part 6).
-4. **Alert Generation & Escalation:** Events with High or Critical severity automatically trigger a new entry in the `alerts` table and get flagged for containment.
-5. **Real-Time Distribution:** FastAPI broadcasts the event over WebSockets (`ws://localhost:8000/ws/events`), causing the dashboard KPI cards, live event feed, and severity pie charts to update smoothly.
-
 ---
 
-## 📊 Part 6: How Risk Score is Calculated
+## 📊 How Composite Risk Score is Calculated
 
 Each event receives a composite risk score from **0.0 to 100.0** calculated dynamically in `backend/app/services/risk_scoring.py`:
 
@@ -137,17 +137,17 @@ $$\text{Risk Score} = \text{ML Component} + \text{Rule Severity} + \text{Failed 
 
 ---
 
-## 🎙️ Part 7: Step-by-Step 3-Minute Presentation Speaking Script
+## 🎙️ Step-by-Step 3-Minute Presentation Speaking Script
 
 When presenting to your evaluators tomorrow, follow this exact flow:
 
-### Minute 1: The Problem & Multi-Tenant Setup
-> *"Good morning/afternoon. Today I am presenting **SentriX**, an intelligent multi-tenant SIEM and threat analytics platform.  
-> As you can see on screen, I have registered a fresh organization called **UPES Defense Lab**. Notice that the dashboard starts completely clean with 0 events and 0 alerts. This proves our strict multi-tenant database isolation—every organization operates in a completely private data scope backed by JWT token claims."*
+### Minute 1: The Problem & Live Deployed Multi-Tenant Setup
+> *"Good morning/afternoon. Today I am presenting **SentriX**, an intelligent multi-tenant SIEM and threat analytics platform deployed live on **Vercel** and **Render**.  
+> As you can see on screen at `https://siem-delta.vercel.app`, I am registering a fresh organization called **UPES Defense Lab**. Notice that the workspace starts completely clean with 0 events and 0 alerts. This proves our strict multi-tenant database isolation—every organization operates in a private scope enforced by JWT token claims."*
 
-### Minute 2: Triggering Live Traffic & Detection Pipeline
-> *"Now, let's simulate a real-world enterprise cyber attack. I will run our live traffic simulator script in the terminal.  
-> As the script sends events, watch the dashboard. Without refreshing the browser, WebSockets are streaming events into our pipeline in real time.  
+### Minute 2: Triggering Live Telemetry & Detection Pipeline
+> *"Now, let's simulate a real-world enterprise cyber attack. I will run our live traffic simulator script from my terminal, pointing to our deployed Render backend API.  
+> As the script sends events, watch the live Vercel dashboard. Without refreshing the page, WebSockets are streaming events into our pipeline in real time.  
 > You can see our **Total Events** counter ticking up, **Active Alerts** firing, and **Risk Scores** updating dynamically.  
 > Our backend runs every log through three parallel engines:  
 > 1. A **static rule engine** for known attack signatures like SSH brute force.  
@@ -156,5 +156,4 @@ When presenting to your evaluators tomorrow, follow this exact flow:
 
 ### Minute 3: Attack Chains & Incident Response
 > *"If we navigate to **Threat Hunting** or **Attack Chains**, we can see how SentriX correlates isolated events sharing the same source IP into a multi-stage attack storyline—from Initial Access to Data Exfiltration.  
-> Finally, our **Incident Response Drawer** provides automated containment recommendations, such as isolating the host IP or revoking credentials, reducing Mean Time to Respond (MTTR).  
-> Everything you see is backed by **77 passing automated unit tests** and an asynchronous FastAPI + React architecture."*
+> Finally, our **Incident Response Drawer** provides automated containment recommendations, such as isolating the host IP or revoking credentials, reducing Mean Time to Respond (MTTR)."*
