@@ -63,58 +63,77 @@ async def get_attack_chains(
     chains = result.scalars().all()
 
     if len(chains) == 0:
-        # Check if events exist for this org and run correlation engine
-        evt_res = await db.execute(
-            select(SecurityEvent)
-            .where(
-                SecurityEvent.org_id == current_user["org_id"],
-                SecurityEvent.label != "Normal"
+        try:
+            evt_res = await db.execute(
+                select(SecurityEvent)
+                .where(
+                    SecurityEvent.org_id == current_user["org_id"],
+                    SecurityEvent.label != "Normal"
+                )
+                .order_by(SecurityEvent.timestamp.asc())
             )
-            .order_by(SecurityEvent.timestamp.asc())
-        )
-        events = evt_res.scalars().all()
-        if events:
-            evt_dicts = [
-                {
-                    "source_ip": e.source_ip,
-                    "destination_ip": e.destination_ip,
-                    "username": e.username,
-                    "event_type": e.event_type,
-                    "severity": e.severity,
-                    "label": e.label,
-                    "risk_score": e.risk_score,
-                    "timestamp": e.timestamp,
-                }
-                for e in events
-            ]
-            correlated = correlate_events(evt_dicts)
-            if correlated:
-                for c_data in correlated:
-                    stages_data = c_data.pop("stages", [])
-                    new_chain = AttackChain(
-                        org_id=current_user["org_id"],
-                        **c_data
-                    )
-                    db.add(new_chain)
-                    await db.flush()
+            events = evt_res.scalars().all()
+            if events:
+                def parse_dt(val):
+                    if isinstance(val, datetime):
+                        return val
+                    if isinstance(val, str):
+                        try:
+                            return datetime.fromisoformat(val.replace("Z", "+00:00"))
+                        except Exception:
+                            pass
+                    return datetime.now(timezone.utc)
 
-                    for stg in stages_data:
-                        new_stage = AttackChainStage(
-                            chain_id=new_chain.id,
-                            stage_number=stg["stage_number"],
-                            attack_type=stg["attack_type"],
-                            timestamp=stg["timestamp"] if isinstance(stg["timestamp"], datetime) else datetime.now(timezone.utc),
-                            description=stg["description"],
-                            severity=stg["severity"]
+                evt_dicts = [
+                    {
+                        "source_ip": e.source_ip,
+                        "destination_ip": e.destination_ip,
+                        "username": e.username,
+                        "event_type": e.event_type,
+                        "severity": e.severity,
+                        "label": e.label,
+                        "risk_score": e.risk_score,
+                        "timestamp": e.timestamp,
+                    }
+                    for e in events
+                ]
+                correlated = correlate_events(evt_dicts)
+                if correlated:
+                    for c_data in correlated:
+                        stages_data = c_data.pop("stages", [])
+                        new_chain = AttackChain(
+                            org_id=current_user["org_id"],
+                            name=c_data.get("name", "Correlated Attack Chain"),
+                            source_ip=c_data.get("source_ip", "0.0.0.0"),
+                            target_system=c_data.get("target_system", "internal"),
+                            username=c_data.get("username", "system"),
+                            start_time=parse_dt(c_data.get("start_time")),
+                            end_time=parse_dt(c_data.get("end_time")),
+                            severity=c_data.get("severity", "Medium"),
+                            risk_score=float(c_data.get("risk_score", 50.0)),
+                            status=c_data.get("status", "active"),
                         )
-                        db.add(new_stage)
-                try:
+                        db.add(new_chain)
+                        await db.flush()
+
+                        for stg in stages_data:
+                            new_stage = AttackChainStage(
+                                chain_id=new_chain.id,
+                                stage_number=stg["stage_number"],
+                                attack_type=stg["attack_type"],
+                                timestamp=parse_dt(stg.get("timestamp")),
+                                description=stg["description"],
+                                severity=stg["severity"]
+                            )
+                            db.add(new_stage)
+
                     await db.commit()
-                    # Re-run query to return newly correlated chains
                     result = await db.execute(query)
                     chains = result.scalars().all()
-                except Exception:
-                    await db.rollback()
+        except Exception as corr_err:
+            await db.rollback()
+            import logging
+            logging.getLogger("siem.chains").warning(f"Auto attack chain correlation skipped: {corr_err}")
 
     return AttackChainListResponse(
         chains=[AttackChainResponse.model_validate(c) for c in chains],
