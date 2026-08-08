@@ -147,27 +147,42 @@ SIEM/
 │   │   ├── config.py           ← Pydantic Settings (DB, JWT, Redis from .env)
 │   │   ├── database.py         ← SQLAlchemy async engine + session (SQLite/PostgreSQL)
 │   │   ├── models.py           ← ORM models (7 tables)
-│   │   ├── schemas.py          ← Pydantic v2 request/response schemas
+│   │   ├── schemas/            ← Pydantic v2 validation schemas
 │   │   ├── auth.py             ← JWT create/verify + bcrypt + role-based deps
-│   │   ├── routes/
-│   │   │   ├── __init__.py
-│   │   │   ├── auth_routes.py      ← POST /api/auth/login, /register
-│   │   │   ├── event_routes.py     ← GET /api/events (paginated + filters)
-│   │   │   ├── threat_routes.py    ← GET /api/threats/* analytics
-│   │   │   └── websocket.py        ← WS /ws/events real-time stream
-│   │   └── services/
-│   │       └── __init__.py
+│   │   ├── routes/             ← API endpoints (auth, events, alerts, rules, threats, etc.)
+│   │   └── services/           ← Detection, ML, risk scoring & correlation services
 │   ├── data/
-│   │   ├── generate_synthetic.py   ← 10K+ synthetic security log generator
-│   │   ├── seed_database.py        ← CSV → PostgreSQL/SQLite loader
-│   │   └── raw/
-│   ├── ml/
-│   │   └── models/
-│   └── tests/
-│       └── __init__.py
+│   │   ├── seed_database.py    ← Multi-tenant evaluation database seeder
+│   │   └── raw/                ← Telemetry datasets
+│   ├── ml/                     ← Trained ML models (.pkl) & inference logic
+│   └── tests/                  ← 77 automated unit & integration tests
 │
-└── notebooks/                  ← Jupyter notebooks (ML exploration)
+├── traffic_sim.py              ← Live traffic & attack scenario generator for presentation demos
+└── api/                        ← Vercel serverless entry point
 ```
+
+---
+
+## ⚡ Live Telemetry & Presentation Demo Setup
+
+To run a live demonstration of threat ingestion, detection, and risk scoring:
+
+```bash
+# 1. Register a new user & organization (or login)
+curl -X POST http://localhost:8000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+        "username": "soc_admin",
+        "password": "SecurePassword123!",
+        "org_name": "SentriX Defense Lab",
+        "org_slug": "sentrix-lab"
+      }'
+
+# 2. Run the Live Traffic Simulator
+python traffic_sim.py --username soc_admin --password SecurePassword123! --speed 2
+```
+
+The traffic simulator continuously streams realistic event traffic (SSH brute force, port scans, data exfiltration bursts, privilege escalation) directly to the API. Watch the dashboard metrics, active alerts, and risk scores update live via WebSockets!
 
 ---
 
