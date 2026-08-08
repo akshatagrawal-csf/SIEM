@@ -79,18 +79,6 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
         )
         db.add(new_membership)
 
-        # If registering the evaluation demo organization, seed evaluation telemetry
-        if user_data.org_slug == "demo-soc":
-            try:
-                from data.seed_database import seed_events, seed_attack_chains, seed_compliance_violations, seed_ml_metrics
-                await seed_events(db, new_org.id, 300)
-                await seed_attack_chains(db, new_org.id)
-                await seed_compliance_violations(db, new_org.id)
-                await seed_ml_metrics(db)
-            except Exception as e:
-                import logging
-                logging.getLogger("siem.auth").warning(f"Demo seeding failed on registration: {e}")
-
     await db.refresh(new_user)
     return new_user
 
@@ -105,22 +93,6 @@ async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
     from sqlalchemy.orm import selectinload
     from app.models import OrganizationMembership
 
-    # Auto-provision evaluation demo tenant on login if missing
-    if credentials.username == "demo_admin" and credentials.password == "demo123":
-        user_check = await db.execute(select(User).where(User.username == "demo_admin"))
-        if not user_check.scalar_one_or_none():
-            try:
-                from data.seed_database import get_or_create_demo_tenant, seed_events, seed_attack_chains, seed_compliance_violations, seed_ml_metrics
-                org, u_name, p_word = await get_or_create_demo_tenant(db, "demo-soc", "SentriX Demo SOC", "demo_admin", "demo123")
-                await seed_events(db, org.id, 300)
-                await seed_attack_chains(db, org.id)
-                await seed_compliance_violations(db, org.id)
-                await seed_ml_metrics(db)
-                await db.commit()
-            except Exception as e:
-                import logging
-                logging.getLogger("siem.auth").warning(f"Login auto-provision failed: {e}")
-
     # Find user and eager load memberships
     result = await db.execute(
         select(User).options(selectinload(User.memberships)).where(User.username == credentials.username)
@@ -134,7 +106,6 @@ async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Get primary membership
     # Determine organization membership
     membership_count = len(user.memberships)
     if membership_count == 0:
@@ -150,24 +121,6 @@ async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
     membership = user.memberships[0]
     org_id = membership.org_id
     role = membership.role
-
-    # Auto-seed evaluation telemetry if logging in as demo_admin and event count is 0
-    if credentials.username == "demo_admin":
-        try:
-            from app.models import SecurityEvent
-            from sqlalchemy import func
-            evt_res = await db.execute(select(func.count(SecurityEvent.id)).where(SecurityEvent.org_id == org_id))
-            evt_count = evt_res.scalar() or 0
-            if evt_count == 0:
-                from data.seed_database import seed_events, seed_attack_chains, seed_compliance_violations, seed_ml_metrics
-                await seed_events(db, org_id, 300)
-                await seed_attack_chains(db, org_id)
-                await seed_compliance_violations(db, org_id)
-                await seed_ml_metrics(db)
-                await db.commit()
-        except Exception as e:
-            import logging
-            logging.getLogger("siem.auth").warning(f"Login auto-seed skipped/failed: {e}")
 
     # Create JWT token
     token = create_access_token(

@@ -155,20 +155,6 @@ async def create_event(
     return response_payload
 
 
-async def ensure_demo_data_if_needed(db: AsyncSession, current_user: dict):
-    if current_user.get("sub") == "demo_admin" or current_user.get("org_id") == 1:
-        org_id = current_user["org_id"]
-        cnt_res = await db.execute(select(func.count(SecurityEvent.id)).where(SecurityEvent.org_id == org_id))
-        if (cnt_res.scalar() or 0) == 0:
-            try:
-                from data.seed_database import seed_events, seed_attack_chains, seed_compliance_violations, seed_ml_metrics
-                await seed_events(db, org_id, 300)
-                await seed_attack_chains(db, org_id)
-                await seed_compliance_violations(db, org_id)
-                await seed_ml_metrics(db)
-                await db.commit()
-            except Exception as e:
-                logger.warning(f"Auto-seed on request failed: {e}")
 
 
 @router.get(
@@ -191,7 +177,6 @@ async def get_events(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
-    await ensure_demo_data_if_needed(db, current_user)
     # Build filter conditions
     conditions = [SecurityEvent.org_id == current_user["org_id"]]
 
@@ -267,7 +252,6 @@ async def get_event_stats(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
-    await ensure_demo_data_if_needed(db, current_user)
     org_filter = SecurityEvent.org_id == current_user["org_id"]
 
     # Total events
