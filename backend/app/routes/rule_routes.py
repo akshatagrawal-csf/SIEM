@@ -32,7 +32,7 @@ async def ensure_default_rules(db: AsyncSession, org_id: int):
                 priority="P1",
                 category="Authentication",
                 enabled=True,
-                conditions='{"event_type": "ssh_brute_force", "failed_attempts": 5}',
+                conditions={"event_type": "ssh_brute_force", "failed_attempts": 5},
                 created_at=datetime.now(timezone.utc)
             ),
             DetectionRule(
@@ -43,7 +43,7 @@ async def ensure_default_rules(db: AsyncSession, org_id: int):
                 priority="P2",
                 category="Reconnaissance",
                 enabled=True,
-                conditions='{"event_type": "port_scan"}',
+                conditions={"event_type": "port_scan"},
                 created_at=datetime.now(timezone.utc)
             ),
             DetectionRule(
@@ -54,7 +54,7 @@ async def ensure_default_rules(db: AsyncSession, org_id: int):
                 priority="P1",
                 category="Data Loss Prevention",
                 enabled=True,
-                conditions='{"event_type": "data_exfiltration", "bytes_transferred": 50000000}',
+                conditions={"event_type": "data_exfiltration", "bytes_transferred": 50000000},
                 created_at=datetime.now(timezone.utc)
             ),
             DetectionRule(
@@ -65,7 +65,7 @@ async def ensure_default_rules(db: AsyncSession, org_id: int):
                 priority="P1",
                 category="Privilege Escalation",
                 enabled=True,
-                conditions='{"event_type": "privilege_escalation"}',
+                conditions={"event_type": "privilege_escalation"},
                 created_at=datetime.now(timezone.utc)
             ),
             DetectionRule(
@@ -76,7 +76,7 @@ async def ensure_default_rules(db: AsyncSession, org_id: int):
                 priority="P3",
                 category="Anomaly",
                 enabled=True,
-                conditions='{"country_in": ["RU", "CN", "IR", "KP"]}',
+                conditions={"country_in": ["RU", "CN", "IR", "KP"]},
                 created_at=datetime.now(timezone.utc)
             ),
         ]
