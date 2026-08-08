@@ -55,7 +55,12 @@ desktop.ini
 *.log
 
 # Docker
-*.log
 docker-compose.override.yml
+
 # Temporary debug scripts
 check_db*.py
+
+# Pytest
+.pytest_cache/
+backend/.pytest_cache/
+**/siem_test.db*
