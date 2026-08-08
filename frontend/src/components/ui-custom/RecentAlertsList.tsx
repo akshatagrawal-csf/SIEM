@@ -23,6 +23,9 @@ function SeverityBadge({ severity }: { severity: string }) {
 export function RecentAlertsList() {
   const { data, isLoading, isError } = useRecentAlerts(5);
 
+  const alertsList = data?.alerts || data?.items || [];
+  const hasNoAlerts = alertsList.length === 0;
+
   return (
     <div className="rounded-xl border border-border/50 bg-card shadow-sm p-6 flex flex-col h-[500px]">
       <SectionHeader 
@@ -43,13 +46,13 @@ export function RecentAlertsList() {
           <div className="flex h-full items-center justify-center text-sm text-destructive">
             Failed to load alerts.
           </div>
-        ) : data?.items?.length === 0 ? (
+        ) : hasNoAlerts ? (
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground flex-col">
             <ShieldAlert className="h-8 w-8 mb-2 opacity-50" />
             No active alerts
           </div>
         ) : (
-          data?.items?.map((alert: any) => (
+          alertsList.map((alert: any) => (
             <div key={alert.id} className="text-sm p-3 rounded-lg border border-border/30 bg-muted/20 hover:bg-muted/40 transition-colors flex flex-col gap-2">
               <div className="flex items-start justify-between">
                 <div className="font-semibold text-foreground line-clamp-1 flex-1 pr-2">

@@ -133,9 +133,9 @@ export function Dashboard() {
           <SectionHeader title="Alerts by Severity" />
           <div className="flex-1 min-h-0 mt-4 relative">
              <SeverityChart data={severityData} />
-             {/* Risk Score Overlay in Center (Optional visually pleasing addition) */}
+             {/* Risk Score Overlay in Center */}
              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-3xl font-heading font-bold">{Math.round(riskScore?.avg_score || 0)}</span>
+                <span className="text-3xl font-heading font-bold">{Math.round(riskScore?.average_risk_score ?? riskScore?.avg_score ?? 0)}</span>
                 <span className="text-xs text-muted-foreground uppercase tracking-widest mt-1">Risk Score</span>
              </div>
           </div>

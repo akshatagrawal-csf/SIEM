@@ -8,6 +8,9 @@ import { SectionHeader } from "@/components/ui-custom/SectionHeader";
 export function LiveEventFeed() {
   const { data, isLoading, isError, refetch, isFetching } = useLiveEvents(10);
 
+  const eventsList = data?.events || data?.items || [];
+  const hasNoEvents = eventsList.length === 0;
+
   return (
     <div className="rounded-xl border border-border/50 bg-card shadow-sm p-6 flex flex-col h-[500px]">
       <SectionHeader 
@@ -33,18 +36,18 @@ export function LiveEventFeed() {
           <div className="flex h-full items-center justify-center text-sm text-destructive">
             Failed to load events.
           </div>
-        ) : data?.items?.length === 0 ? (
+        ) : hasNoEvents ? (
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground flex-col">
             <Activity className="h-8 w-8 mb-2 opacity-50" />
             No recent events
           </div>
         ) : (
-          data?.items?.map((event: any) => (
+          eventsList.map((event: any) => (
             <div key={event.id} className="text-sm p-3 rounded-lg border border-border/30 bg-muted/20 hover:bg-muted/40 transition-colors">
               <div className="flex items-center justify-between mb-1">
                 <span className="font-semibold text-primary">{event.event_type}</span>
                 <span className="text-xs text-muted-foreground">
-                  {formatDistanceToNow(new Date(event.timestamp), { addSuffix: true })}
+                  {event.timestamp ? formatDistanceToNow(new Date(event.timestamp), { addSuffix: true }) : "Just now"}
                 </span>
               </div>
               <div className="text-muted-foreground text-xs flex justify-between">
