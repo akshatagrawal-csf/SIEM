@@ -40,8 +40,8 @@ def correlate_events(events: List[dict]) -> List[dict]:
     attack_chains = []
 
     for ip, ip_events in chains_by_ip.items():
-        if len(ip_events) < 2:
-            continue  # Require at least 2 correlated events for a multi-stage chain
+        if len(ip_events) < 1:
+            continue  # Correlate any suspicious events into a chain sequence
 
         # Sort events chronologically
         ip_events.sort(key=lambda x: str(x.get("timestamp", "")))

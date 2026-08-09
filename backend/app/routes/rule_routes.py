@@ -26,64 +26,74 @@ async def ensure_default_rules(db: AsyncSession, org_id: int):
         default_rules = [
             DetectionRule(
                 org_id=org_id,
-                name="SSH Brute Force Detection",
+                name=f"SSH Brute Force Detection (Org #{org_id})",
                 description="Detects multiple failed SSH authentication attempts from a single source IP within a short timeframe.",
                 severity="Critical",
                 priority="P1",
                 category="Authentication",
                 enabled=True,
                 conditions={"event_type": "ssh_brute_force", "failed_attempts": 5},
+                mitre_tactic="Initial Access",
+                mitre_technique="T1078",
                 created_at=datetime.now(timezone.utc)
             ),
             DetectionRule(
                 org_id=org_id,
-                name="Port Scanning Sweep",
+                name=f"Port Scanning Sweep (Org #{org_id})",
                 description="Flags rapid network port probes targeting consecutive destination ports on internal servers.",
                 severity="High",
                 priority="P2",
                 category="Reconnaissance",
                 enabled=True,
                 conditions={"event_type": "port_scan"},
+                mitre_tactic="Reconnaissance",
+                mitre_technique="T1046",
                 created_at=datetime.now(timezone.utc)
             ),
             DetectionRule(
                 org_id=org_id,
-                name="Data Exfiltration Burst",
+                name=f"Data Exfiltration Burst (Org #{org_id})",
                 description="Monitors unusually large outbound data transfers (>50MB) to external non-standard IP destinations.",
                 severity="Critical",
                 priority="P1",
                 category="Data Loss Prevention",
                 enabled=True,
                 conditions={"event_type": "data_exfiltration", "bytes_transferred": 50000000},
+                mitre_tactic="Exfiltration",
+                mitre_technique="T1048",
                 created_at=datetime.now(timezone.utc)
             ),
             DetectionRule(
                 org_id=org_id,
-                name="Privilege Escalation Attempt",
+                name=f"Privilege Escalation Attempt (Org #{org_id})",
                 description="Detects unauthorized administrative credential escalation and sudo command misuse.",
                 severity="Critical",
                 priority="P1",
                 category="Privilege Escalation",
                 enabled=True,
                 conditions={"event_type": "privilege_escalation"},
+                mitre_tactic="Privilege Escalation",
+                mitre_technique="T1548",
                 created_at=datetime.now(timezone.utc)
             ),
             DetectionRule(
                 org_id=org_id,
-                name="High-Risk Geography Access",
+                name=f"High-Risk Geography Access (Org #{org_id})",
                 description="Triggers an anomaly alert on authentication requests originating from sanctioned or high-risk threat nations.",
                 severity="Medium",
                 priority="P3",
                 category="Anomaly",
                 enabled=True,
                 conditions={"country_in": ["RU", "CN", "IR", "KP"]},
+                mitre_tactic="Initial Access",
+                mitre_technique="T1078",
                 created_at=datetime.now(timezone.utc)
             ),
         ]
         db.add_all(default_rules)
         try:
             await db.commit()
-        except Exception:
+        except Exception as e:
             await db.rollback()
 
 
