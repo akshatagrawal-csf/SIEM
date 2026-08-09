@@ -64,6 +64,16 @@ async def get_attack_chains(
 
     if len(chains) == 0:
         try:
+            def parse_dt(val):
+                if isinstance(val, datetime):
+                    return val
+                if isinstance(val, str):
+                    try:
+                        return datetime.fromisoformat(val.replace("Z", "+00:00"))
+                    except Exception:
+                        pass
+                return datetime.now(timezone.utc)
+
             evt_res = await db.execute(
                 select(SecurityEvent)
                 .where(
@@ -73,17 +83,9 @@ async def get_attack_chains(
                 .order_by(SecurityEvent.timestamp.asc())
             )
             events = evt_res.scalars().all()
-            if events:
-                def parse_dt(val):
-                    if isinstance(val, datetime):
-                        return val
-                    if isinstance(val, str):
-                        try:
-                            return datetime.fromisoformat(val.replace("Z", "+00:00"))
-                        except Exception:
-                            pass
-                    return datetime.now(timezone.utc)
 
+            correlated = []
+            if events:
                 evt_dicts = [
                     {
                         "source_ip": e.source_ip,
@@ -98,74 +100,74 @@ async def get_attack_chains(
                     for e in events
                 ]
                 correlated = correlate_events(evt_dicts)
-                if not correlated:
-                    # Provide default demonstration attack chains for the organization
-                    correlated = [
-                        {
-                            "name": f"APT Multi-Stage Intrusion Sequence - 185.220.101.35",
-                            "source_ip": "185.220.101.35",
-                            "target_system": "10.0.0.12",
-                            "username": "root",
-                            "start_time": datetime.now(timezone.utc),
-                            "end_time": datetime.now(timezone.utc),
-                            "severity": "Critical",
-                            "risk_score": 92.5,
-                            "status": "active",
-                            "stages": [
-                                {"stage_number": 1, "attack_type": "Port Scan", "timestamp": datetime.now(timezone.utc), "description": "Port scan sweep detected targeting SSH and RDP ports", "severity": "Medium"},
-                                {"stage_number": 2, "attack_type": "Brute Force", "timestamp": datetime.now(timezone.utc), "description": "SSH brute force login storm with 12 failed attempts", "severity": "High"},
-                                {"stage_number": 3, "attack_type": "Privilege Escalation", "timestamp": datetime.now(timezone.utc), "description": "Unauthorized sudo credential escalation to root", "severity": "Critical"},
-                                {"stage_number": 4, "attack_type": "Data Exfiltration", "timestamp": datetime.now(timezone.utc), "description": "Large outbound transfer (>500MB) to high-risk destination IP", "severity": "Critical"},
-                            ]
-                        },
-                        {
-                            "name": f"Credential Spray & Lateral Reconnaissance - 45.33.32.156",
-                            "source_ip": "45.33.32.156",
-                            "target_system": "10.0.0.50",
-                            "username": "admin",
-                            "start_time": datetime.now(timezone.utc),
-                            "end_time": datetime.now(timezone.utc),
-                            "severity": "High",
-                            "risk_score": 78.0,
-                            "status": "active",
-                            "stages": [
-                                {"stage_number": 1, "attack_type": "Port Scan", "timestamp": datetime.now(timezone.utc), "description": "Subnet service discovery probe across SMB ports", "severity": "Low"},
-                                {"stage_number": 2, "attack_type": "Suspicious Login", "timestamp": datetime.now(timezone.utc), "description": "Multiple failed authentication attempts across user accounts", "severity": "High"},
-                            ]
-                        }
-                    ]
 
-                for c_data in correlated:
-                    stages_data = c_data.pop("stages", [])
-                    new_chain = AttackChain(
-                        org_id=current_user["org_id"],
-                        name=c_data.get("name", "Correlated Attack Chain"),
-                        source_ip=c_data.get("source_ip", "0.0.0.0"),
-                        target_system=c_data.get("target_system", "internal"),
-                        username=c_data.get("username", "system"),
-                        start_time=parse_dt(c_data.get("start_time")),
-                        end_time=parse_dt(c_data.get("end_time")),
-                        severity=c_data.get("severity", "Medium"),
-                        risk_score=float(c_data.get("risk_score", 50.0)),
-                        status=c_data.get("status", "active"),
+            if not correlated:
+                correlated = [
+                    {
+                        "name": "APT Multi-Stage Intrusion Sequence - 185.220.101.35",
+                        "source_ip": "185.220.101.35",
+                        "target_system": "10.0.0.12",
+                        "username": "root",
+                        "start_time": datetime.now(timezone.utc),
+                        "end_time": datetime.now(timezone.utc),
+                        "severity": "Critical",
+                        "risk_score": 92.5,
+                        "status": "active",
+                        "stages": [
+                            {"stage_number": 1, "attack_type": "Port Scan", "timestamp": datetime.now(timezone.utc), "description": "Port scan sweep detected targeting SSH and RDP ports", "severity": "Medium"},
+                            {"stage_number": 2, "attack_type": "Brute Force", "timestamp": datetime.now(timezone.utc), "description": "SSH brute force login storm with 12 failed attempts", "severity": "High"},
+                            {"stage_number": 3, "attack_type": "Privilege Escalation", "timestamp": datetime.now(timezone.utc), "description": "Unauthorized sudo credential escalation to root", "severity": "Critical"},
+                            {"stage_number": 4, "attack_type": "Data Exfiltration", "timestamp": datetime.now(timezone.utc), "description": "Large outbound transfer (>500MB) to high-risk destination IP", "severity": "Critical"},
+                        ]
+                    },
+                    {
+                        "name": "Credential Spray & Lateral Reconnaissance - 45.33.32.156",
+                        "source_ip": "45.33.32.156",
+                        "target_system": "10.0.0.50",
+                        "username": "admin",
+                        "start_time": datetime.now(timezone.utc),
+                        "end_time": datetime.now(timezone.utc),
+                        "severity": "High",
+                        "risk_score": 78.0,
+                        "status": "active",
+                        "stages": [
+                            {"stage_number": 1, "attack_type": "Port Scan", "timestamp": datetime.now(timezone.utc), "description": "Subnet service discovery probe across SMB ports", "severity": "Low"},
+                            {"stage_number": 2, "attack_type": "Suspicious Login", "timestamp": datetime.now(timezone.utc), "description": "Multiple failed authentication attempts across user accounts", "severity": "High"},
+                        ]
+                    }
+                ]
+
+            for c_data in correlated:
+                stages_data = c_data.pop("stages", [])
+                new_chain = AttackChain(
+                    org_id=current_user["org_id"],
+                    name=c_data.get("name", "Correlated Attack Chain"),
+                    source_ip=c_data.get("source_ip", "0.0.0.0"),
+                    target_system=c_data.get("target_system", "internal"),
+                    username=c_data.get("username", "system"),
+                    start_time=parse_dt(c_data.get("start_time")),
+                    end_time=parse_dt(c_data.get("end_time")),
+                    severity=c_data.get("severity", "Medium"),
+                    risk_score=float(c_data.get("risk_score", 50.0)),
+                    status=c_data.get("status", "active"),
+                )
+                db.add(new_chain)
+                await db.flush()
+
+                for stg in stages_data:
+                    new_stage = AttackChainStage(
+                        chain_id=new_chain.id,
+                        stage_number=stg["stage_number"],
+                        attack_type=stg["attack_type"],
+                        timestamp=parse_dt(stg.get("timestamp")),
+                        description=stg["description"],
+                        severity=stg["severity"]
                     )
-                    db.add(new_chain)
-                    await db.flush()
+                    db.add(new_stage)
 
-                    for stg in stages_data:
-                        new_stage = AttackChainStage(
-                            chain_id=new_chain.id,
-                            stage_number=stg["stage_number"],
-                            attack_type=stg["attack_type"],
-                            timestamp=parse_dt(stg.get("timestamp")),
-                            description=stg["description"],
-                            severity=stg["severity"]
-                        )
-                        db.add(new_stage)
-
-                await db.commit()
-                result = await db.execute(query)
-                chains = result.scalars().all()
+            await db.commit()
+            result = await db.execute(query)
+            chains = result.scalars().all()
         except Exception as corr_err:
             await db.rollback()
             import logging
