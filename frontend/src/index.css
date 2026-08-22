@@ -2,57 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    --background: 213 29% 6%;
-    --foreground: 210 40% 98%;
-
-    --card: 214 29% 11%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 214 29% 11%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 25 100% 50%;
-    --primary-foreground: 0 0% 100%;
-
-    --secondary: 217 32% 17%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 217 32% 17%;
-    --muted-foreground: 215 20.2% 65.1%;
-
-    --accent: 217 32% 17%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-
-    --success: 160 84% 39%;
-    --success-foreground: 0 0% 100%;
-
-    --warning: 48 96% 53%;
-    --warning-foreground: 26 83% 14%;
-
-    --info: 217 91% 60%;
-    --info-foreground: 0 0% 100%;
-
-    --border: 217 32% 17%;
-    --input: 217 32% 17%;
-    --ring: 25 100% 50%;
-
-    --radius: 0.5rem;
-  }
+/* The scrollbar hider we added earlier */
+::-webkit-scrollbar {
+  display: none;
+}
+body {
+  background-color: black;
 }
 
-@layer base {
-  * {
-    @apply border-border;
-  }
-  body {
-    @apply bg-background text-foreground font-sans antialiased;
-  }
-  h1, h2, h3, h4, h5, h6 {
-    @apply font-heading tracking-tight;
-  }
+@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Cantarell:ital,wght@0,400;0,700;1,400;1,700&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300;1,400;1,500&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway&display=swap');
+
+@font-face {
+  font-family: 'AeroSemibold';
+  src: url('./fonts/AtAero-Semibold.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'AeroRetina';
+  src: url('./fonts/AtAero-Retina.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
 }

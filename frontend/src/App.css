@@ -1,3 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* The scrollbar hider we added earlier */
+::-webkit-scrollbar {
+  display: none;
+}
+body {
+  background-color: black;
+}
+
+@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Cantarell:ital,wght@0,400;0,700;1,400;1,700&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300;1,400;1,500&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway&display=swap');
+
+@font-face {
+  font-family: 'AeroSemibold';
+  src: url('./fonts/AtAero-Semibold.otf') format('otf'); /* adjust path/filename */
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'AeroRetina';
+  src: url('./fonts/AtAero-Retina.otf') format('otf');
+  font-weight: 400;
+  font-style: normal;
+}
+
 .counter {
   font-size: 16px;
   padding: 5px 10px;

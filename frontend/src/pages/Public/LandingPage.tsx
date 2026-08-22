@@ -1,353 +1,911 @@
-import { Link } from "react-router-dom";
-import {
-  ShieldAlert,
-  Activity,
-  ArrowRight,
-  Database,
-  Lock,
-  GitFork,
-  Cpu,
-  CheckCircle2,
-  Radio,
-  Terminal,
-  Server,
-  Code2,
-  Workflow
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+import React, { useEffect, useRef, useMemo, useState } from "react";
+import { gsap } from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Lenis from "lenis";
+
+gsap.registerPlugin(ScrollTrigger);
 
 export function LandingPage() {
+  const pinContainerRef = useRef<HTMLDivElement>(null);
+  const logoTextRef = useRef<HTMLHeadingElement>(null);
+  const navLinksRef = useRef<HTMLDivElement>(null);
+  const modelWrapperRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const frame2TextsRef = useRef<HTMLDivElement>(null);
+  const frame3TextsRef = useRef<HTMLDivElement>(null);
+  const frame4TextsRef = useRef<HTMLDivElement>(null);
+  const frame5TextsRef = useRef<HTMLDivElement>(null);
+  const frame6TextsRef = useRef<HTMLDivElement>(null);
+  const capabilitiesSectionRef = useRef<HTMLSelectElement>(null);
+  const workflowSectionRef = useRef<HTMLSelectElement>(null);
+  const hoverBoxRef = useRef<HTMLDivElement>(null);
+  const boxContentRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
+  const hoverTitleRef = useRef<HTMLHeadingElement>(null);
+  const hoverDescRef = useRef<HTMLParagraphElement>(null);
+
+  const [activeCap, setActiveCap] = useState<{ title: string; desc: string }>({
+    title: "",
+    desc: "",
+  });
+
+  const puzzlePieces = useMemo(
+    () => [
+      "inset(15% 60% 50% 15%)",
+      "inset(10% 20% 70% 55%)",
+      "inset(30% 25% 30% 25%)",
+      "inset(55% 50% 10% 10%)",
+      "inset(50% 15% 20% 60%)",
+      "inset(30% 75% 45% 5%)",
+      "inset(35% 5% 45% 75%)",
+    ],
+    [],
+  );
+
+  const capabilities = [
+    {
+      title: "Multi-Tenant JWT Isolation",
+      desc: "Strict org_id scoping embedded inside verified JWT tokens. Tenant A can never view or query Tenant B data.",
+    },
+    {
+      title: "Detection Rules Engine",
+      desc: "Customizable rule evaluation logic with real-time severity scoring and execution metrics.",
+    },
+    {
+      title: "Attack Chain Correlation",
+      desc: "Multi-stage correlation analysis tracing cross-entity threat progressions and kill chain stages.",
+    },
+    {
+      title: "ML Anomaly Detection",
+      desc: "Integrated machine learning models evaluating behavioral risk scores and flagging unusual activity.",
+    },
+    {
+      title: "Incident Management",
+      desc: "Streamlined case workflows, priority triage, status tracking, and remediation recommendations.",
+    },
+    {
+      title: "Event Explorer & Hunting",
+      desc: "High-throughput log hunting console with advanced search, timestamp filtering, and event inspection.",
+    },
+  ];
+
+  const workflowSteps = [
+    "Register",
+    "Login",
+    "Ingest Events",
+    "Detection Rules",
+    "Alerts",
+    "Attack Chains",
+    "Incidents",
+    "Threat Hunting",
+    "Analytics",
+  ];
+
+  useEffect(() => {
+    const lenis = new Lenis({
+      duration: 1.2,
+      easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+    });
+
+    lenis.on("scroll", ScrollTrigger.update);
+    gsap.ticker.add((time) => {
+      lenis.raf(time * 1000);
+    });
+    gsap.ticker.lagSmoothing(0);
+
+    return () => {
+      lenis.destroy();
+    };
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return; // TypeScript null safety check!
+
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) return;
+
+    canvas.width = 1920;
+    canvas.height = 1080;
+    const frameCount = 150;
+
+    const currentFrame = (index: number) =>
+      `/assets/sentrix/${(index + 1).toString().padStart(4, "0")}.webp`;
+    const images: HTMLImageElement[] = [];
+    const senTrixSequence = { frame: 0 };
+
+    for (let i = 0; i < frameCount; i++) {
+      const img = new Image();
+      img.src = currentFrame(i);
+      images.push(img);
+    }
+    images[0].onload = () =>
+      context.drawImage(images[0], 0, 0, canvas.width, canvas.height);
+
+    const renderEngine = () => {
+      const img = images[Math.round(senTrixSequence.frame)];
+      if (!img) return;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    };
+    gsap.ticker.add(renderEngine);
+
+    const ctx = gsap.context(() => {
+      gsap.set(modelWrapperRef.current, { y: "50vh" });
+      gsap.set(".puzzle-piece", {
+        x: () => gsap.utils.random(-300, 300),
+        y: () => gsap.utils.random(-300, 300),
+        scale: () => gsap.utils.random(1.2, 1.8),
+        rotation: () => gsap.utils.random(-20, 20),
+        opacity: 0,
+      });
+      gsap.set([".frame3-line", ".f4-text", ".frame5-line", ".frame6-line"], {
+        y: "150%",
+        opacity: 0,
+      });
+
+      const masterTl = gsap.timeline({
+        scrollTrigger: {
+          trigger: pinContainerRef.current,
+          start: "top top",
+          end: "+=9000",
+          scrub: 1.5,
+          pin: true,
+        },
+      });
+
+      masterTl
+        .to(
+          logoTextRef.current,
+          { scale: 0.12, ease: "none", duration: 1.5 },
+          0,
+        )
+        .to(
+          navLinksRef.current,
+          { opacity: 1, y: 0, ease: "power2.out", duration: 1.5 },
+          0,
+        )
+        .to(
+          frame2TextsRef.current,
+          { y: "-40vh", ease: "power2.inOut", duration: 1.5 },
+          0,
+        )
+        .to(
+          ".puzzle-piece",
+          {
+            x: 0,
+            y: 0,
+            scale: 1,
+            rotation: 0,
+            opacity: 1,
+            duration: 2.0,
+            stagger: { amount: 0.5, from: "random" },
+            ease: "power2.out",
+          },
+          1.5,
+        )
+        .fromTo(
+          canvasRef.current,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.5, ease: "power1.inOut" },
+          3.0,
+        )
+        .set(".puzzle-wrapper", { opacity: 0 }, 3.5)
+        .to(
+          senTrixSequence,
+          { frame: frameCount - 1, snap: "frame", duration: 11, ease: "none" },
+          3.5,
+        )
+        .to(
+          ".frame2-line",
+          {
+            y: "-120%",
+            opacity: 0,
+            duration: 0.8,
+            stagger: 0.1,
+            ease: "power2.inOut",
+          },
+          4.2,
+        )
+        .to(
+          modelWrapperRef.current,
+          { y: "0vh", duration: 1.5, ease: "power2.inOut" },
+          4.5,
+        )
+        .to(
+          ".frame3-line",
+          {
+            y: "0%",
+            opacity: 1,
+            duration: 1,
+            stagger: 0.1,
+            ease: "power2.out",
+          },
+          5.2,
+        )
+        .to(
+          ".frame3-line",
+          {
+            y: "-120%",
+            opacity: 0,
+            duration: 0.8,
+            stagger: 0.05,
+            ease: "power2.inOut",
+          },
+          6.5,
+        )
+        .to(".f4-line1", { scaleX: 1, duration: 0.6, ease: "power2.out" }, 7.0)
+        .to(
+          ".f4-text1",
+          {
+            y: "0%",
+            opacity: 1,
+            duration: 0.6,
+            stagger: 0.1,
+            ease: "power2.out",
+          },
+          7.2,
+        )
+        .to(".f4-line2", { scaleX: 1, duration: 0.6, ease: "power2.out" }, 7.6)
+        .to(
+          ".f4-text2",
+          {
+            y: "0%",
+            opacity: 1,
+            duration: 0.6,
+            stagger: 0.1,
+            ease: "power2.out",
+          },
+          7.8,
+        )
+        .to(".f4-line3", { scaleX: 1, duration: 0.6, ease: "power2.out" }, 8.2)
+        .to(
+          ".f4-text3",
+          {
+            y: "0%",
+            opacity: 1,
+            duration: 0.6,
+            stagger: 0.1,
+            ease: "power2.out",
+          },
+          8.4,
+        )
+        .to(
+          ".f4-text",
+          { y: "-120%", opacity: 0, duration: 0.5, ease: "power2.inOut" },
+          9.2,
+        )
+        .to(".f4-line", { scaleX: 0, opacity: 0, duration: 0.4 }, 9.3)
+        .to(
+          modelWrapperRef.current,
+          { y: "-50vh", duration: 1.5, ease: "power2.inOut" },
+          9.5,
+        )
+        .to(
+          ".frame5-line",
+          {
+            y: "0%",
+            opacity: 1,
+            duration: 1,
+            stagger: 0.1,
+            ease: "power2.out",
+          },
+          10.0,
+        )
+        .to(
+          ".frame5-line",
+          {
+            y: "-120%",
+            opacity: 0,
+            duration: 0.8,
+            stagger: 0.1,
+            ease: "power2.inOut",
+          },
+          11.2,
+        )
+        .set(frame6TextsRef.current, { opacity: 1 }, 11.2)
+        .to(
+          ".frame6-line",
+          {
+            y: "0%",
+            opacity: 1,
+            duration: 1.0,
+            stagger: 0.08,
+            ease: "power2.out",
+          },
+          11.8,
+        );
+
+      gsap.set(".caps-heading-line", { y: "150%" });
+      gsap.to(".caps-heading-line", {
+        y: "0%",
+        duration: 1.2,
+        stagger: 0.15,
+        ease: "power3.out",
+        scrollTrigger: {
+          trigger: capabilitiesSectionRef.current,
+          start: "top 70%",
+        },
+      });
+
+      gsap.to(".wf-center-laser", {
+        scaleY: 1,
+        ease: "none",
+        scrollTrigger: {
+          trigger: workflowSectionRef.current,
+          start: "top center",
+          end: "bottom 80%",
+          scrub: true,
+        },
+      });
+
+      gsap.utils.toArray(".workflow-node").forEach((node: any) => {
+        const dot = node.querySelector(".wf-dot");
+        const branch = node.querySelector(".wf-branch");
+        const box = node.querySelector(".wf-box");
+        const textTitle = node.querySelector(".wf-title");
+        const textIndex = node.querySelector(".wf-index");
+
+        const tl = gsap.timeline({
+          scrollTrigger: {
+            trigger: node,
+            start: "top 65%",
+            toggleActions: "play reverse play reverse",
+          },
+        });
+        tl.fromTo(
+          dot,
+          { scale: 0, opacity: 0 },
+          { scale: 1, opacity: 1, duration: 0.2, ease: "back.out(2)" },
+        )
+          .fromTo(
+            branch,
+            { scaleX: 0 },
+            { scaleX: 1, duration: 0.2, ease: "power2.out" },
+          )
+          .fromTo(
+            box,
+            { opacity: 0, scaleY: 0, y: 10 },
+            { opacity: 1, scaleY: 1, y: 0, duration: 0.4, ease: "power3.out" },
+            "-=0.1",
+          )
+          .fromTo(
+            textIndex,
+            { opacity: 0, x: -10 },
+            { opacity: 1, x: 0, duration: 0.3, ease: "power2.out" },
+            "-=0.2",
+          )
+          .fromTo(
+            textTitle,
+            { opacity: 0, y: 15 },
+            { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" },
+            "-=0.2",
+          );
+      });
+    });
+
+    const hoverBoxEl = hoverBoxRef.current;
+    let xTo = gsap.quickTo(hoverBoxEl, "x", {
+      duration: 0.6,
+      ease: "power4.out",
+    });
+    let yTo = gsap.quickTo(hoverBoxEl, "y", {
+      duration: 0.6,
+      ease: "power4.out",
+    });
+
+    const handleHoverListMouse = (e: MouseEvent) => {
+      xTo(e.clientX + 20);
+      yTo(e.clientY + 20);
+    };
+
+    const capsContainer = capabilitiesSectionRef.current;
+    if (capsContainer) {
+      capsContainer.addEventListener(
+        "mousemove",
+        handleHoverListMouse as EventListener,
+      );
+    }
+
+    return () => {
+      if (capsContainer)
+        capsContainer.removeEventListener(
+          "mousemove",
+          handleHoverListMouse as EventListener,
+        );
+      gsap.ticker.remove(renderEngine);
+      ctx.revert();
+    };
+  }, [puzzlePieces, activeCap]);
+
+  // 3. FOOTER MOUSE KINETIC TRACKING (TypeScript event wrapper)
+  const handleFooterMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    if (!footerRef.current) return;
+    const chars = footerRef.current.querySelectorAll(".footer-char");
+
+    chars.forEach((char) => {
+      const rect = char.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+
+      const distX = e.clientX - centerX;
+      const distY = e.clientY - centerY;
+      const distance = Math.hypot(distX, distY);
+      const MAX_RADIUS = 300;
+
+      if (distance < MAX_RADIUS) {
+        const pull = 1 - distance / MAX_RADIUS;
+        gsap.to(char, {
+          x: distX * pull * 0.4,
+          y: distY * pull * 0.4,
+          scaleY: 1 + pull * 0.4,
+          scaleX: 1 + Math.abs(distX * 0.002) * pull,
+          skewX: distX * 0.05 * pull,
+          duration: 0.4,
+          ease: "power2.out",
+          overwrite: "auto",
+        });
+      } else {
+        gsap.to(char, {
+          x: 0,
+          y: 0,
+          scaleX: 1,
+          scaleY: 1,
+          skewX: 0,
+          duration: 0.6,
+          ease: "elastic.out(1, 0.4)",
+          overwrite: "auto",
+        });
+      }
+    });
+  };
+
+  const handleFooterMouseLeave = () => {
+    if (!footerRef.current) return;
+    const chars = footerRef.current.querySelectorAll(".footer-char");
+    gsap.to(chars, {
+      x: 0,
+      y: 0,
+      scaleX: 1,
+      scaleY: 1,
+      skewX: 0,
+      duration: 0.8,
+      ease: "elastic.out(1, 0.3)",
+      overwrite: "auto",
+    });
+  };
+
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30 font-sans">
-
-      {/* 1. Header / Navbar */}
-      <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="container mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link to="/" className="flex items-center gap-2 hover:opacity-90 transition-opacity">
-            <div className="bg-primary/10 p-1.5 rounded-lg ring-1 ring-primary/20">
-              <ShieldAlert className="h-6 w-6 text-primary" />
-            </div>
-            <span className="font-heading text-xl font-bold tracking-tight">SentriX</span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-mono font-medium hidden sm:inline-block">
-              SIEM
-            </span>
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-muted-foreground">
-            <a href="#about" className="hover:text-foreground transition-colors">Overview</a>
-            <a href="#features" className="hover:text-foreground transition-colors">Capabilities</a>
-            <a href="#workflow" className="hover:text-foreground transition-colors">Workflow</a>
-            <a href="#architecture" className="hover:text-foreground transition-colors">Architecture</a>
-            <a href="#stack" className="hover:text-foreground transition-colors">Tech Stack</a>
-          </nav>
-
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" asChild className="text-muted-foreground hover:text-foreground">
-              <Link to="/login">Sign In</Link>
-            </Button>
-            <Button asChild className="shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all">
-              <Link to="/signup">Get Started</Link>
-            </Button>
+    <div className="bg-[#0b0b0b] text-white overflow-x-hidden min-h-screen selection:bg-[#06b6d4]/30 selection:text-white">
+      <div
+        ref={hoverBoxRef}
+        className="fixed top-0 left-0 w-[350px] p-6 z-[999] pointer-events-none opacity-0 scale-90 backdrop-blur-2xl bg-[#000000cc] border border-zinc-800 rounded-lg shadow-[0_15px_40px_rgba(0,0,0,0.8)] flex flex-col justify-center gap-2 overflow-hidden"
+        style={{ willChange: "transform, opacity" }}
+      >
+        <div ref={boxContentRef} className="flex flex-col gap-3">
+          <div className="flex items-center gap-3 border-b border-zinc-800 pb-2">
+            <div className="w-[6px] h-[6px] rounded-full bg-[#f4f4f5]" />
+            <h5
+              ref={hoverTitleRef}
+              className="font-['AeroRetina'] text-white text-base tracking-wide uppercase mt-[2px]"
+            >
+              {activeCap.title}
+            </h5>
           </div>
+          <p
+            ref={hoverDescRef}
+            className="font-['DM_Mono',monospace] text-[#a1a1aa] text-sm font-light leading-[1.6]"
+          >
+            {activeCap.desc}
+          </p>
         </div>
-      </header>
+      </div>
 
-      <main className="flex-1">
+      <div className="fixed top-8 md:top-12 left-6 md:left-[4vw] z-50 pointer-events-none">
+        <h1
+          ref={logoTextRef}
+          className="text-[24vw] md:text-[24vw] whitespace-nowrap font-['AeroSemibold'] text-[#f4f4f5] uppercase tracking-[-0.04em] leading-[0.8] m-0 select-none origin-top-left"
+        >
+          SENT<span className="lowercase inline-block">ri</span>X
+        </h1>
+      </div>
 
-        {/* 2. Hero Section */}
-        <section className="relative overflow-hidden pt-20 pb-20 lg:pt-28 lg:pb-32">
-          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-primary/10 rounded-full blur-[140px] pointer-events-none" />
+      <div
+        ref={navLinksRef}
+        className="fixed top-12 right-6 md:right-[4vw] z-50 opacity-0 translate-y-[-10px] hidden md:flex gap-10 pt-4 pointer-events-auto"
+      >
+        {["[ OVERVIEW ]", "[ CAPABILITIES ]", "[ WORKFLOW ]"].map(
+          (link, index) => (
+            <a
+              key={index}
+              href="#"
+              className="font-['DM_Mono',monospace] text-[#a1a1aa] text-xs tracking-[0.2em] hover:text-[#f4f4f5] transition-colors duration-300"
+            >
+              {link}
+            </a>
+          ),
+        )}
+      </div>
 
-          <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 relative z-10 text-center">
-
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-xs font-mono font-medium mb-8 shadow-sm">
-              <ShieldAlert className="h-3.5 w-3.5" />
-              <span>MULTI-TENANT SIEM &amp; SECURITY ANALYTICS</span>
-            </div>
-
-            <h1 className="font-heading text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight mb-8 leading-[1.1]">
-              Real-Time Threat Detection.<br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-orange-400 to-amber-300">
-                Multi-Tenant Isolation.
-              </span><br />
-              Automated SOC Response.
-            </h1>
-
-            <p className="mx-auto max-w-3xl text-base sm:text-xl text-muted-foreground mb-10 leading-relaxed">
-              SentriX consolidates log ingestion, detection rule evaluation, machine learning models, and attack chain correlation into a unified, enterprise-grade Security Operations Center platform.
-            </p>
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Button size="lg" asChild className="w-full sm:w-auto h-12 px-8 text-base shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all">
-                <Link to="/signup">
-                  Get Started <ArrowRight className="ml-2 h-4 w-4" />
-                </Link>
-              </Button>
-              <Button size="lg" variant="outline" asChild className="w-full sm:w-auto h-12 px-8 text-base border-border/60 hover:bg-muted/50">
-                <Link to="/login">Sign In to Dashboard</Link>
-              </Button>
-            </div>
-          </div>
-        </section>
-
-        {/* 3. What is SentriX & Why Organizations Need It */}
-        <section id="about" className="py-16 bg-muted/20 border-y border-border/40">
-          <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div className="p-8 rounded-xl border border-border/60 bg-card/60 backdrop-blur-sm space-y-4">
-                <div className="w-10 h-10 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
-                  <ShieldAlert className="h-5 w-5" />
-                </div>
-                <h2 className="font-heading text-2xl font-bold">What is SentriX?</h2>
-                <p className="text-muted-foreground text-sm leading-relaxed">
-                  SentriX is a full-stack, multi-tenant Security Information and Event Management (SIEM) platform. It enables organizations to centralize security event logs, evaluate detection rules, classify behavioral anomalies using machine learning, correlate multi-stage attack chains, and manage incident response workflows with strict tenant data isolation.
-                </p>
+      <div
+        ref={pinContainerRef}
+        className="relative w-full h-screen overflow-hidden flex flex-col justify-end bg-black z-0"
+      >
+        <div
+          ref={modelWrapperRef}
+          className="absolute inset-0 w-full h-full pointer-events-none z-10"
+        >
+          <div className="puzzle-wrapper absolute inset-0 z-20 pointer-events-none">
+            {puzzlePieces.map((clipStr, i) => (
+              <div
+                key={i}
+                className="puzzle-piece absolute inset-0 w-full h-full mix-blend-screen opacity-100"
+              >
+                <img
+                  src="/assets/sentrix/0001.webp"
+                  alt="piece"
+                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[130vw] md:w-[70vw] h-auto max-w-none opacity-80"
+                  style={{ clipPath: clipStr }}
+                />
               </div>
-
-              <div className="p-8 rounded-xl border border-border/60 bg-card/60 backdrop-blur-sm space-y-4">
-                <div className="w-10 h-10 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center text-accent">
-                  <Activity className="h-5 w-5" />
-                </div>
-                <h2 className="font-heading text-2xl font-bold">Why Organizations Need It</h2>
-                <p className="text-muted-foreground text-sm leading-relaxed">
-                  Modern digital systems generate millions of security logs every day. Manually searching raw text logs is impossible, while disconnected alerts lead to analyst fatigue. SentriX automates log analysis, correlates scattered alerts into visual attack storylines, and reduces mean time to respond (MTTR).
-                </p>
-              </div>
-            </div>
+            ))}
           </div>
-        </section>
+          <canvas
+            ref={canvasRef}
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[130vw] md:w-[70vw] h-auto mix-blend-screen opacity-0 z-10"
+          />
+        </div>
 
-        {/* 4. Capabilities Grid */}
-        <section id="features" className="py-24">
-          <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
-              <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight">
-                Core Security Operations Capabilities
+        <div
+          ref={frame2TextsRef}
+          className="absolute bottom-[6vh] left-0 w-full flex justify-between items-end px-6 md:px-[4vw] z-20 pointer-events-none"
+        >
+          <div className="flex flex-col gap-1">
+            <div className="overflow-hidden leading-[1.05] pb-2">
+              <h2 className="frame2-line inline-block text-[3.5rem] lg:text-[4.5rem] font-['AeroRetina'] tracking-tight m-0">
+                Real-Time
               </h2>
-              <p className="text-muted-foreground text-base">
-                Engineered for security analysts, threat hunters, and security engineering teams.
+            </div>
+            <div className="overflow-hidden leading-[1.05] pb-2">
+              <h2 className="frame2-line inline-block text-[3.5rem] lg:text-[4.5rem] font-['AeroRetina'] tracking-tight m-0">
+                threat detection.
+              </h2>
+            </div>
+          </div>
+          <div className="hidden md:flex flex-col max-w-sm mb-2">
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame2-line inline-block font-['DM_Mono',monospace] text-[#a1a1aa] leading-[1.65] font-light m-0">
+                SENTriX unifies logs, ML detection,
               </p>
             </div>
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame2-line inline-block font-['DM_Mono',monospace] text-[#a1a1aa] leading-[1.65] font-light m-0">
+                and attack correlation into one
+              </p>
+            </div>
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame2-line inline-block font-['DM_Mono',monospace] text-[#a1a1aa] leading-[1.65] font-light m-0">
+                powerful SOC platform.
+              </p>
+            </div>
+          </div>
+        </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {[
-                {
-                  icon: Lock,
-                  title: "Multi-Tenant JWT Isolation",
-                  desc: "Strict org_id scoping embedded inside verified JWT tokens. Tenant A can never view or query Tenant B data."
-                },
-                {
-                  icon: Terminal,
-                  title: "Detection Rules Engine",
-                  desc: "Customizable rule evaluation logic with real-time severity scoring and execution metrics."
-                },
-                {
-                  icon: GitFork,
-                  title: "Attack Chain Correlation",
-                  desc: "Multi-stage correlation analysis tracing cross-entity threat progressions and kill chain stages."
-                },
-                {
-                  icon: Cpu,
-                  title: "ML Anomaly Detection",
-                  desc: "Integrated machine learning models evaluating behavioral risk scores and flagging unusual activity."
-                },
-                {
-                  icon: CheckCircle2,
-                  title: "Incident Management",
-                  desc: "Streamlined case workflows, priority triage, status tracking, and remediation recommendations."
-                },
-                {
-                  icon: Radio,
-                  title: "Event Explorer & Hunting",
-                  desc: "High-throughput log hunting console with advanced search, timestamp filtering, and event inspection."
+        <div
+          ref={frame3TextsRef}
+          className="absolute top-[25vh] left-[4vw] z-20 pointer-events-none max-w-lg"
+        >
+          <div className="flex flex-col leading-[1.2]">
+            <div className="overflow-hidden">
+              <h2 className="frame3-line inline-block text-3xl md:text-[2.25rem] text-[#e4e4e7] font-['AeroRetina'] tracking-tight m-0 pb-1">
+                In 24 hours, we
+              </h2>
+            </div>
+            <div className="overflow-hidden hidden md:block">
+              <h2 className="frame3-line inline-block text-3xl md:text-[2.25rem] text-[#e4e4e7] font-['AeroRetina'] tracking-tight m-0 pb-1">
+                deploy a complete
+              </h2>
+            </div>
+            <div className="overflow-hidden hidden md:block">
+              <h2 className="frame3-line inline-block text-3xl md:text-[2.25rem] text-[#e4e4e7] font-['AeroRetina'] tracking-tight m-0 pb-1">
+                enterprise SOC
+              </h2>
+            </div>
+            <div className="overflow-hidden hidden md:block">
+              <h2 className="frame3-line inline-block text-3xl md:text-[2.25rem] text-[#e4e4e7] font-['AeroRetina'] tracking-tight m-0 pb-1">
+                that detects with
+              </h2>
+            </div>
+            <div className="overflow-hidden hidden md:block">
+              <h2 className="frame3-line inline-block text-3xl md:text-[2.25rem] text-[#e4e4e7] font-['AeroRetina'] tracking-tight m-0 pb-1">
+                certainty.
+              </h2>
+            </div>
+          </div>
+        </div>
+
+        <div className="absolute inset-0 w-full h-full z-20 pointer-events-none">
+          <div className="absolute top-[20%] right-[10%] flex items-center gap-4">
+            <div className="f4-line f4-line1 w-12 md:w-24 h-[1px] bg-zinc-600 origin-right scale-x-0 relative">
+              <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-[3px] h-[3px] bg-[#f4f4f5] rounded-full" />
+            </div>
+            <div className="flex flex-col leading-[1.5]">
+              <div className="overflow-hidden py-[1px]">
+                <p className="f4-text f4-text1 font-['DM_Mono',monospace] inline-block text-[#d4d4d8] text-sm tracking-wide m-0">
+                  Enterprise-Grade
+                </p>
+              </div>
+              <div className="overflow-hidden py-[1px]">
+                <p className="f4-text f4-text1 font-['DM_Mono',monospace] inline-block text-[#d4d4d8] text-sm tracking-wide m-0">
+                  SOC in just 24
+                </p>
+              </div>
+              <div className="overflow-hidden py-[1px]">
+                <p className="f4-text f4-text1 font-['DM_Mono',monospace] inline-block text-[#d4d4d8] text-sm tracking-wide m-0">
+                  hours
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="absolute top-[50%] left-[8%] flex items-center gap-4">
+            <div className="flex flex-col items-end leading-[1.5]">
+              <div className="overflow-hidden py-[1px]">
+                <p className="f4-text f4-text2 font-['DM_Mono',monospace] inline-block text-[#d4d4d8] text-sm tracking-wide m-0">
+                  Stop threats
+                </p>
+              </div>
+              <div className="overflow-hidden py-[1px]">
+                <p className="f4-text f4-text2 font-['DM_Mono',monospace] inline-block text-[#d4d4d8] text-sm tracking-wide m-0">
+                  and earn
+                </p>
+              </div>
+              <div className="overflow-hidden py-[1px]">
+                <p className="f4-text f4-text2 font-['DM_Mono',monospace] inline-block text-[#d4d4d8] text-sm tracking-wide m-0">
+                  trust
+                </p>
+              </div>
+            </div>
+            <div className="f4-line f4-line2 w-12 md:w-24 h-[1px] bg-zinc-600 origin-left scale-x-0 relative">
+              <div className="absolute -right-1 top-1/2 -translate-y-1/2 w-[3px] h-[3px] bg-[#f4f4f5] rounded-full" />
+            </div>
+          </div>
+          <div className="absolute bottom-[25%] right-[12%] flex items-center gap-4">
+            <div className="f4-line f4-line3 w-12 md:w-24 h-[1px] bg-zinc-600 origin-right scale-x-0 relative">
+              <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-[3px] h-[3px] bg-[#f4f4f5] rounded-full" />
+            </div>
+            <div className="flex flex-col leading-[1.5]">
+              <div className="overflow-hidden py-[1px]">
+                <p className="f4-text f4-text3 font-['DM_Mono',monospace] inline-block text-[#d4d4d8] text-sm tracking-wide m-0">
+                  Respond faster &
+                </p>
+              </div>
+              <div className="overflow-hidden py-[1px]">
+                <p className="f4-text f4-text3 font-['DM_Mono',monospace] inline-block text-[#d4d4d8] text-sm tracking-wide m-0">
+                  save capital
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          ref={frame5TextsRef}
+          className="absolute bottom-[8vh] md:bottom-[10vh] left-[4vw] z-20 pointer-events-none max-w-[90vw] md:max-w-5xl"
+        >
+          <div className="overflow-hidden pb-4">
+            <h3 className="frame5-line inline-block text-5xl md:text-[4.5rem] font-['AeroRetina'] text-[#f4f4f5] tracking-tight mb-2 whitespace-nowrap">
+              What is SENT<span className="lowercase inline-block">ri</span>X ?
+            </h3>
+          </div>
+          <div className="flex flex-col leading-[1.8] mt-4 text-[16px] md:text-[20px] max-w-[800px] font-['DM_Mono',monospace] text-[#a1a1aa] font-light">
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame5-line inline-block m-0">
+                SENTriX is a unified security platform (SIEM). We centralize
+              </p>
+            </div>
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame5-line inline-block m-0">
+                your logs, use AI to find hidden threats, and manage incident
+              </p>
+            </div>
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame5-line inline-block m-0">
+                response while keeping customer data completely separated.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div
+          ref={frame6TextsRef}
+          className="absolute bottom-[8vh] md:bottom-[10vh] left-[4vw] z-20 pointer-events-none max-w-[90vw] opacity-0 md:max-w-5xl"
+        >
+          <div className="overflow-hidden pb-4">
+            <h3 className="frame6-line inline-block text-4xl md:text-[4rem] font-['AeroRetina'] text-[#f4f4f5] tracking-tight mb-2 whitespace-nowrap">
+              Why Organizations Need It ?
+            </h3>
+          </div>
+          <div className="flex flex-col leading-[1.8] mt-4 text-[16px] md:text-[20px] max-w-[880px] font-['DM_Mono',monospace] text-[#a1a1aa] font-light">
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame6-line inline-block m-0">
+                Modern systems generate millions of daily logs, making manual
+              </p>
+            </div>
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame6-line inline-block m-0">
+                detection impossible and causing alert fatigue. SentriX
+              </p>
+            </div>
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame6-line inline-block m-0">
+                automates log analysis, instantly maps scattered alerts into
+              </p>
+            </div>
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame6-line inline-block m-0">
+                visual attack storylines, and slashes your mean time to
+              </p>
+            </div>
+            <div className="overflow-hidden py-[1px]">
+              <p className="frame6-line inline-block m-0">respond (MTTR).</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section
+        ref={capabilitiesSectionRef as React.RefObject<HTMLSelectElement>}
+        className="w-full relative z-20 bg-black pt-32 pb-40 px-6 md:px-[6vw] flex flex-col overflow-hidden"
+        onMouseLeave={() =>
+          gsap.to(hoverBoxRef.current, {
+            scale: 0.8,
+            opacity: 0,
+            duration: 0.4,
+          })
+        }
+      >
+        <div className="w-full flex flex-col mb-16 border-b border-zinc-800 pb-8">
+          <div className="overflow-hidden leading-[1.2]">
+            <h2 className="caps-heading-line font-['AeroRetina'] text-5xl md:text-[4rem] text-[#f4f4f5] inline-block tracking-tight m-0 pb-2">
+              Core Security{" "}
+            </h2>
+          </div>
+          <div className="overflow-hidden leading-[1.2]">
+            <h2 className="caps-heading-line font-['AeroRetina'] text-5xl md:text-[4rem] text-[#f4f4f5] inline-block tracking-tight m-0 pb-2">
+              Operations Capabilities
+            </h2>
+          </div>
+        </div>
+        <div className="w-full flex flex-col">
+          {capabilities.map((cap, i) => (
+            <div
+              key={i}
+              className="group w-full flex flex-col cursor-pointer pb-2"
+              onMouseEnter={() => {
+                gsap.to(hoverBoxRef.current, {
+                  scale: 1,
+                  opacity: 1,
+                  duration: 0.5,
+                  ease: "back.out(1.7)",
+                });
+                if (
+                  hoverTitleRef.current &&
+                  hoverTitleRef.current.innerText !== cap.title.toUpperCase()
+                ) {
+                  gsap.to(boxContentRef.current, {
+                    y: -15,
+                    opacity: 0,
+                    filter: "blur(4px)",
+                    duration: 0.15,
+                    ease: "power2.in",
+                    onComplete: () => {
+                      if (hoverTitleRef.current)
+                        hoverTitleRef.current.innerText =
+                          cap.title.toUpperCase();
+                      if (hoverDescRef.current)
+                        hoverDescRef.current.innerText = cap.desc;
+                      gsap.fromTo(
+                        boxContentRef.current,
+                        { y: 15, opacity: 0, filter: "blur(4px)" },
+                        {
+                          y: 0,
+                          opacity: 1,
+                          filter: "blur(0px)",
+                          duration: 0.25,
+                          ease: "power2.out",
+                        },
+                      );
+                    },
+                  });
                 }
-              ].map((feature, i) => (
-                <div key={i} className="p-6 rounded-xl border border-border/50 bg-card hover:bg-muted/30 transition-all hover:border-primary/40 group">
-                  <div className="w-12 h-12 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
-                    <feature.icon className="h-6 w-6 text-primary" />
+              }}
+            >
+              <div className="w-full pl-0 group-hover:pl-[6vw] lg:group-hover:pl-[12vw] group-hover:pr-[3vw] transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col">
+                <div className="w-full flex justify-between items-center py-6 text-zinc-500 group-hover:text-[#f4f4f5] transition-colors duration-500 relative z-10">
+                  <h4 className="font-['DM_Mono',monospace] text-xl lg:text-[1.65rem] tracking-tight m-0">
+                    {cap.title}
+                  </h4>
+                  <span className="font-['DM_Mono',monospace] text-sm lg:text-base font-light">
+                    {(i + 1).toString().padStart(2, "0")}
+                  </span>
+                </div>
+                <div className="w-full h-[1px] bg-zinc-800 group-hover:bg-[#f4f4f5] transition-colors duration-500 relative z-10" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section
+        ref={workflowSectionRef as React.RefObject<HTMLSelectElement>}
+        className="w-full relative z-20 bg-[#000] py-32 md:py-40 px-6 md:px-[6vw] overflow-hidden"
+      >
+        <div className="w-full flex flex-col items-center text-center mb-32 z-10 relative">
+          <h2 className="font-['AeroRetina'] text-5xl md:text-[4.5rem] text-[#f4f4f5] tracking-tight m-0">
+            The Architecture
+          </h2>
+        </div>
+        <div className="relative max-w-5xl mx-auto w-full pb-20 mt-10">
+          <div className="absolute top-0 bottom-0 left-[26px] md:left-1/2 w-[1px] bg-zinc-800 -translate-x-1/2 z-0" />
+          <div className="wf-center-laser absolute top-0 bottom-0 left-[26px] md:left-1/2 w-[1px] bg-[#f4f4f5] shadow-[0_0_15px_#f4f4f5] -translate-x-1/2 origin-top scale-y-0 z-0" />
+          <div className="flex flex-col w-full relative z-10 gap-0">
+            {workflowSteps.map((step, i) => {
+              const isEven = i % 2 === 0;
+              return (
+                <div
+                  key={i}
+                  className={`workflow-node relative w-full flex ${isEven ? "md:justify-start" : "md:justify-end"} justify-start pl-16 md:pl-0 h-[100px] items-center`}
+                >
+                  <div
+                    className={`hidden md:block wf-branch absolute top-1/2 w-[5%] h-[1px] bg-white origin-${isEven ? "right" : "left"} scale-x-0 ${isEven ? "left-[45%]" : "right-[45%]"}`}
+                  />
+                  <div
+                    className={`md:hidden wf-branch absolute top-1/2 left-[26px] w-[30px] h-[1px] bg-white origin-left scale-x-0`}
+                  />
+                  <div
+                    className={`wf-dot absolute top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white scale-0 left-[26px] md:left-1/2 -translate-x-1/2 z-10 shadow-[0_0_10px_#ffffff]`}
+                  />
+                  <div className="wf-box w-full md:w-[45%] flex items-center justify-between px-6 py-4 opacity-0 border-b border-zinc-900 origin-bottom transform-gpu overflow-hidden">
+                    <h3 className="wf-title font-['AeroRetina'] text-[1.5rem] md:text-[2rem] text-[#f4f4f5] tracking-tight m-0 whitespace-nowrap">
+                      {step}
+                    </h3>
+                    <span className="wf-index font-['DM_Mono',monospace] text-zinc-500 text-sm">
+                      {(i + 1).toString().padStart(2, "0")}
+                    </span>
                   </div>
-                  <h3 className="font-heading text-xl font-semibold mb-2">{feature.title}</h3>
-                  <p className="text-muted-foreground text-sm leading-relaxed">{feature.desc}</p>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 5. Complete Workflow Section */}
-        <section id="workflow" className="py-20 bg-muted/20 border-y border-border/40">
-          <div className="container mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 text-center space-y-12">
-            <div>
-              <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight mb-4">
-                Complete End-to-End Workflow
-              </h2>
-              <p className="text-muted-foreground max-w-2xl mx-auto text-base">
-                How an organization registers, ingests telemetry, detects threats, and remediates incidents.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-9 gap-2 items-center text-xs font-mono">
-              {[
-                "Register Org",
-                "Login",
-                "Ingest Events",
-                "Detection Rules",
-                "Alerts",
-                "Attack Chains",
-                "Incidents",
-                "Threat Hunting",
-                "Dashboard Analytics"
-              ].map((step, idx) => (
-                <div key={idx} className="flex items-center gap-1">
-                  <div className="p-3 w-full rounded-lg border border-primary/30 bg-primary/5 text-primary text-center font-semibold shadow-sm hover:bg-primary/10 transition-colors">
-                    <span className="block text-[10px] text-muted-foreground mb-0.5">0{idx + 1}</span>
-                    {step}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 6. Architecture Section */}
-        <section id="architecture" className="py-24">
-          <div className="container mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 text-center">
-            <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight mb-4">
-              High-Level System Architecture
-            </h2>
-            <p className="text-muted-foreground max-w-2xl mx-auto mb-12 text-base">
-              Unified request pipeline connecting user actions to backend services and databases.
-            </p>
-
-            <div className="p-8 rounded-xl border border-border/60 bg-card font-mono text-sm text-left max-w-3xl mx-auto shadow-xl overflow-x-auto">
-              <div className="text-primary font-bold mb-4">// SentriX Data & Processing Flow</div>
-              <div className="space-y-2 text-muted-foreground">
-                <p><span className="text-foreground font-semibold">User Browser</span> (SOC Analyst / Admin)</p>
-                <p className="pl-4 text-primary">↓ (HTTP / REST API &amp; WebSockets)</p>
-                <p><span className="text-foreground font-semibold">React 19 Frontend</span> (Vite / TypeScript / Zustand)</p>
-                <p className="pl-4 text-primary">↓ (Bearer JWT Token Validation)</p>
-                <p><span className="text-foreground font-semibold">FastAPI Backend Server</span> (Python 3.10+)</p>
-                <p className="pl-4 text-primary">↓ (Detection Rules Engine &amp; ML Classifiers)</p>
-                <p><span className="text-foreground font-semibold">SQLAlchemy Async ORM</span> (Query Scoping: .where(org_id == claim))</p>
-                <p className="pl-4 text-primary">↓ (Data Storage)</p>
-                <p><span className="text-foreground font-semibold">Database Engine</span> (SQLite Dev / PostgreSQL Production)</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 7. Categorized Technology Stack */}
-        <section id="stack" className="py-20 bg-muted/20 border-t border-border/40">
-          <div className="container mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-            <div className="text-center max-w-3xl mx-auto mb-12 space-y-4">
-              <h2 className="font-heading text-3xl font-bold tracking-tight">
-                Technology Stack
-              </h2>
-              <p className="text-muted-foreground text-sm">
-                Built strictly using modern, production-tested open source technologies.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 text-sm">
-              <div className="p-5 rounded-xl border border-border/60 bg-card space-y-3">
-                <div className="flex items-center gap-2 font-semibold text-primary">
-                  <Code2 className="h-4 w-4" /> Frontend
-                </div>
-                <ul className="space-y-1.5 text-xs text-muted-foreground font-mono">
-                  <li>• React 19</li>
-                  <li>• TypeScript</li>
-                  <li>• Vite</li>
-                  <li>• Tailwind CSS</li>
-                  <li>• Recharts / React Flow</li>
-                </ul>
-              </div>
-
-              <div className="p-5 rounded-xl border border-border/60 bg-card space-y-3">
-                <div className="flex items-center gap-2 font-semibold text-accent">
-                  <Server className="h-4 w-4" /> Backend
-                </div>
-                <ul className="space-y-1.5 text-xs text-muted-foreground font-mono">
-                  <li>• Python 3.10+</li>
-                  <li>• FastAPI</li>
-                  <li>• SQLAlchemy 2.0 Async</li>
-                  <li>• Pydantic v2</li>
-                </ul>
-              </div>
-
-              <div className="p-5 rounded-xl border border-border/60 bg-card space-y-3">
-                <div className="flex items-center gap-2 font-semibold text-warning">
-                  <Database className="h-4 w-4" /> Database
-                </div>
-                <ul className="space-y-1.5 text-xs text-muted-foreground font-mono">
-                  <li>• SQLite (Development)</li>
-                  <li>• PostgreSQL (Production)</li>
-                  <li>• Alembic Migrations</li>
-                </ul>
-              </div>
-
-              <div className="p-5 rounded-xl border border-border/60 bg-card space-y-3">
-                <div className="flex items-center gap-2 font-semibold text-destructive">
-                  <Lock className="h-4 w-4" /> Auth &amp; Security
-                </div>
-                <ul className="space-y-1.5 text-xs text-muted-foreground font-mono">
-                  <li>• PyJWT (Tenant Tokens)</li>
-                  <li>• bcrypt Hashing</li>
-                  <li>• RBAC Authorization</li>
-                </ul>
-              </div>
-
-              <div className="p-5 rounded-xl border border-border/60 bg-card space-y-3">
-                <div className="flex items-center gap-2 font-semibold text-info">
-                  <Workflow className="h-4 w-4" /> Deployment
-                </div>
-                <ul className="space-y-1.5 text-xs text-muted-foreground font-mono">
-                  <li>• Frontend: Vercel</li>
-                  <li>• Backend: Render</li>
-                  <li>• Docker Support</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 8. Secondary CTA Section */}
-        <section className="py-20 border-t border-border/40 relative overflow-hidden">
-          <div className="absolute inset-0 bg-primary/5 pointer-events-none" />
-          <div className="container mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 relative z-10 text-center space-y-6">
-            <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight">
-              Register Your Organization on SentriX
-            </h2>
-            <p className="text-muted-foreground max-w-xl mx-auto text-base">
-              Set up your multi-tenant security monitoring and unified incident response console in minutes.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
-              <Button size="lg" asChild className="w-full sm:w-auto h-12 px-8 text-base shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all">
-                <Link to="/signup">Register Organization</Link>
-              </Button>
-              <Button size="lg" variant="outline" asChild className="w-full sm:w-auto h-12 px-8 text-base border-border/60 hover:bg-muted/50">
-                <Link to="/login">Sign In</Link>
-              </Button>
-            </div>
-          </div>
-        </section>
-
-      </main>
-
-      {/* 9. Footer */}
-      <footer className="border-t border-border/40 bg-card py-12">
-        <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5 text-primary" />
-            <span className="font-heading text-lg font-bold">SentriX</span>
-            <span className="text-xs text-muted-foreground ml-2">&copy; 2026 SentriX Security. All rights reserved.</span>
-          </div>
-
-          <div className="flex items-center gap-6 text-sm text-muted-foreground">
-            <Link to="/login" className="hover:text-foreground transition-colors">Sign In</Link>
-            <Link to="/signup" className="hover:text-foreground transition-colors">Register Organization</Link>
-            <Link to="/dashboard" className="hover:text-foreground transition-colors">Dashboard</Link>
+              );
+            })}
           </div>
         </div>
+      </section>
+
+      <footer
+        ref={footerRef}
+        onMouseMove={handleFooterMouseMove}
+        onMouseLeave={handleFooterMouseLeave}
+        className="w-full py-[15vh] bg-[#000] flex flex-col justify-center items-center relative overflow-hidden border-t border-zinc-900 group cursor-crosshair"
+      >
+        <h1 className="flex items-center text-[22vw] whitespace-nowrap font-['AeroSemibold'] text-[#f4f4f5] uppercase tracking-[-0.04em] leading-none m-0 select-none pointer-events-none">
+          {["S", "E", "N", "T"].map((char, index) => (
+            <span
+              key={index}
+              className="footer-char inline-block origin-center will-change-transform"
+            >
+              {char}
+            </span>
+          ))}
+          <span className="footer-char inline-block origin-center lowercase mt-[1vw] will-change-transform">
+            r
+          </span>
+          <span className="footer-char inline-block origin-center lowercase mt-[1vw] will-change-transform">
+            i
+          </span>
+          <span className="footer-char inline-block origin-center will-change-transform">
+            X
+          </span>
+        </h1>
       </footer>
     </div>
   );
