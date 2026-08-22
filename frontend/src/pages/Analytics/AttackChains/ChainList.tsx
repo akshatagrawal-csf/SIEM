@@ -1,5 +1,5 @@
 import type { AttackChainResponse } from "@/api/chains";
-import { format, parseISO, differenceInMinutes, differenceInHours } from "date-fns";
+import { format, differenceInMinutes, differenceInHours } from "date-fns";
 import { Link2, ShieldAlert, Target, Shield, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SeverityBadge } from "@/components/ui-custom/SeverityBadge";
@@ -25,13 +25,38 @@ export function ChainList({ chains, onSelectChain }: ChainListProps) {
     );
   }
 
+  const safeParseDate = (dateStr?: string) => {
+    if (!dateStr) return null;
+    try {
+      const d = new Date(dateStr);
+      return isNaN(d.getTime()) ? null : d;
+    } catch {
+      return null;
+    }
+  };
+
   const formatDuration = (start?: string, end?: string) => {
-    if (!start || !end) return "Unknown";
-    const startDate = parseISO(start);
-    const endDate = parseISO(end);
-    const hours = differenceInHours(endDate, startDate);
-    if (hours > 0) return `${hours} hours`;
-    return `${differenceInMinutes(endDate, startDate)} mins`;
+    const startDate = safeParseDate(start);
+    const endDate = safeParseDate(end);
+    if (!startDate || !endDate) return "Active";
+    try {
+      const hours = differenceInHours(endDate, startDate);
+      if (hours > 0) return `${hours} hours`;
+      const mins = differenceInMinutes(endDate, startDate);
+      return `${Math.max(1, mins)} mins`;
+    } catch {
+      return "Active";
+    }
+  };
+
+  const formatDateDisplay = (dateStr?: string) => {
+    const d = safeParseDate(dateStr);
+    if (!d) return "Just now";
+    try {
+      return format(d, "MMM dd, yyyy HH:mm");
+    } catch {
+      return "Just now";
+    }
   };
 
   return (
@@ -52,7 +77,7 @@ export function ChainList({ chains, onSelectChain }: ChainListProps) {
               </div>
               <div className="text-xs text-muted-foreground flex items-center gap-2">
                 <Clock className="w-3 h-3" />
-                {chain.start_time ? format(parseISO(chain.start_time), "MMM dd, yyyy HH:mm") : "Unknown"} 
+                {formatDateDisplay(chain.start_time)} 
                 <span className="opacity-50">•</span> 
                 Duration: {formatDuration(chain.start_time, chain.end_time)}
               </div>

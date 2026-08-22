@@ -1,4 +1,4 @@
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import type { AttackChainStageResponse } from "@/api/chains";
 import { CircleDot, ChevronRight, ShieldAlert } from "lucide-react";
 import { SeverityBadge } from "@/components/ui-custom/SeverityBadge";
@@ -44,6 +44,16 @@ const TACTIC_ORDER = [
 ];
 
 export function StageTimeline({ stages, onSelectStage, selectedStageId }: StageTimelineProps) {
+  const safeFormatStageTime = (ts?: string) => {
+    if (!ts) return "Unknown Time";
+    try {
+      const d = new Date(ts);
+      return isNaN(d.getTime()) ? "Unknown Time" : format(d, "MMM dd, yyyy HH:mm:ss");
+    } catch {
+      return "Unknown Time";
+    }
+  };
+
   if (!stages || stages.length === 0) {
     return <div className="text-muted-foreground p-4 text-center">No stages recorded for this chain.</div>;
   }
@@ -97,7 +107,7 @@ export function StageTimeline({ stages, onSelectStage, selectedStageId }: StageT
                             Stage {stage.stage_number}: {stage.attack_type || "Unknown Tactic"}
                           </h4>
                           <div className="text-xs text-muted-foreground mt-0.5">
-                            {stage.timestamp ? format(parseISO(stage.timestamp), "MMM dd, yyyy HH:mm:ss") : "Unknown Time"}
+                            {safeFormatStageTime(stage.timestamp)}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">

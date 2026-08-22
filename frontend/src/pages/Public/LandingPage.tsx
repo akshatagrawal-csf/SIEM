@@ -13,7 +13,7 @@ export function LandingPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frame2TextsRef = useRef<HTMLDivElement>(null);
   const frame3TextsRef = useRef<HTMLDivElement>(null);
-  const frame4TextsRef = useRef<HTMLDivElement>(null);
+  // const frame4TextsRef = useRef<HTMLDivElement>(null);
   const frame5TextsRef = useRef<HTMLDivElement>(null);
   const frame6TextsRef = useRef<HTMLDivElement>(null);
   const capabilitiesSectionRef = useRef<HTMLSelectElement>(null);
@@ -24,7 +24,7 @@ export function LandingPage() {
   const hoverTitleRef = useRef<HTMLHeadingElement>(null);
   const hoverDescRef = useRef<HTMLParagraphElement>(null);
 
-  const [activeCap, setActiveCap] = useState<{ title: string; desc: string }>({
+  const [activeCap] = useState<{ title: string; desc: string }>({
     title: "",
     desc: "",
   });
@@ -89,7 +89,7 @@ export function LandingPage() {
     });
 
     lenis.on("scroll", ScrollTrigger.update);
-    gsap.ticker.add((time) => {
+    gsap.ticker.add((time: number) => {
       lenis.raf(time * 1000);
     });
     gsap.ticker.lagSmoothing(0);
