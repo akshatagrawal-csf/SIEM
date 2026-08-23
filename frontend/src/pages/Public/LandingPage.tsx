@@ -1,19 +1,20 @@
 import React, { useEffect, useRef, useMemo, useState } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import Lenis from "lenis";
+import Lenis from "@studio-freight/lenis";
 
 gsap.registerPlugin(ScrollTrigger);
 
 export function LandingPage() {
   const pinContainerRef = useRef<HTMLDivElement>(null);
   const logoTextRef = useRef<HTMLHeadingElement>(null);
-  const navLinksRef = useRef<HTMLDivElement>(null);
+  const navbarRef = useRef<HTMLDivElement>(null);
+  const menuOverlayRef = useRef<HTMLDivElement>(null);
   const modelWrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frame2TextsRef = useRef<HTMLDivElement>(null);
   const frame3TextsRef = useRef<HTMLDivElement>(null);
-  // const frame4TextsRef = useRef<HTMLDivElement>(null);
+  const frame4TextsRef = useRef<HTMLDivElement>(null);
   const frame5TextsRef = useRef<HTMLDivElement>(null);
   const frame6TextsRef = useRef<HTMLDivElement>(null);
   const capabilitiesSectionRef = useRef<HTMLSelectElement>(null);
@@ -24,10 +25,13 @@ export function LandingPage() {
   const hoverTitleRef = useRef<HTMLHeadingElement>(null);
   const hoverDescRef = useRef<HTMLParagraphElement>(null);
 
-  const [activeCap] = useState<{ title: string; desc: string }>({
+  const menuTl = useRef<gsap.core.Timeline>();
+
+  const [activeCap, setActiveCap] = useState<{ title: string; desc: string }>({
     title: "",
     desc: "",
   });
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const puzzlePieces = useMemo(
     () => [
@@ -87,29 +91,53 @@ export function LandingPage() {
       easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
     });
-
     lenis.on("scroll", ScrollTrigger.update);
-    gsap.ticker.add((time: number) => {
+    gsap.ticker.add((time) => {
       lenis.raf(time * 1000);
     });
     gsap.ticker.lagSmoothing(0);
-
     return () => {
       lenis.destroy();
     };
   }, []);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return; // TypeScript null safety check!
+    menuTl.current = gsap.timeline({ paused: true });
+    menuTl.current
+      .to(menuOverlayRef.current, {
+        y: "0%",
+        duration: 1.2,
+        ease: "power4.inOut",
+      })
+      .to(
+        ".menu-link-line",
+        { y: "0%", duration: 1, stagger: 0.05, ease: "power3.out" },
+        "-=0.6",
+      );
+    return () => {
+      menuTl.current?.kill();
+    };
+  }, []);
 
+  useEffect(() => {
+    if (isMenuOpen) {
+      menuTl.current?.timeScale(1).play();
+      document.body.style.overflow = "hidden";
+    } else {
+      menuTl.current?.timeScale(1.5).reverse();
+      document.body.style.overflow = "";
+    }
+  }, [isMenuOpen]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) return;
 
     canvas.width = 1920;
     canvas.height = 1080;
     const frameCount = 150;
-
     const currentFrame = (index: number) =>
       `/assets/sentrix/${(index + 1).toString().padStart(4, "0")}.webp`;
     const images: HTMLImageElement[] = [];
@@ -123,11 +151,120 @@ export function LandingPage() {
     images[0].onload = () =>
       context.drawImage(images[0], 0, 0, canvas.width, canvas.height);
 
+    const COLS = 36;
+    const ROWS = 20;
+    const EFFECT_RADIUS = 300;
+    const MAX_PUSH_DISTANCE = 160; 
+
+    const virtualGrid: { r: number; c: number; ox: number; oy: number }[] = [];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        virtualGrid.push({ r, c, ox: 0, oy: 0 });
+      }
+    }
+
+    const handleGlobeMouseMove = (e: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const canvasMouseX =
+        (e.clientX - rect.left) * (canvas.width / rect.width);
+      const canvasMouseY =
+        (e.clientY - rect.top) * (canvas.height / rect.height);
+      const cellW = canvas.width / COLS;
+      const cellH = canvas.height / ROWS;
+
+      virtualGrid.forEach((p) => {
+        const centerX = p.c * cellW + cellW / 2;
+        const centerY = p.r * cellH + cellH / 2;
+
+        const dx = centerX - canvasMouseX;
+        const dy = centerY - canvasMouseY;
+        const distance = Math.hypot(dx, dy);
+
+        if (distance > 0 && distance < EFFECT_RADIUS) {
+          const intensity = 1 - distance / EFFECT_RADIUS;
+
+          const dirX = dx / distance;
+          const dirY = dy / distance;
+
+          gsap.killTweensOf(p);
+          gsap.to(p, {
+            ox: dirX * (MAX_PUSH_DISTANCE * intensity), 
+            oy: dirY * (MAX_PUSH_DISTANCE * intensity),
+            duration: 0.15,
+            ease: "power2.out",
+            onComplete: () => {
+              gsap.to(p, {
+                ox: 0,
+                oy: 0,
+                duration: 1.2,
+                ease: "elastic.out(1, 0.3)",
+              });
+            },
+          });
+        }
+      });
+    };
+
+    window.addEventListener("mousemove", handleGlobeMouseMove);
+
     const renderEngine = () => {
       const img = images[Math.round(senTrixSequence.frame)];
       if (!img) return;
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      context.fillStyle = "#000000";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      const cellW = canvas.width / COLS;
+      const cellH = canvas.height / ROWS;
+
+      const particleRadius = Math.max(cellW, cellH) / 2.2;
+
+      for (let i = 0; i < virtualGrid.length; i++) {
+        const p = virtualGrid[i];
+        const srcX = p.c * cellW;
+        const srcY = p.r * cellH;
+        const destX = srcX + p.ox;
+        const destY = srcY + p.oy;
+        const offsetMagnitude = Math.hypot(p.ox, p.oy);
+
+        if (offsetMagnitude > 0.5) {
+          context.save();
+          context.beginPath();
+          const radiusValue = Math.min(
+            (offsetMagnitude / 10) * (cellW / 2),
+            Math.min(cellW, cellH) / 2,
+          );
+          if (typeof (context as any).roundRect === "function") {
+            (context as any).roundRect(destX, destY, cellW, cellH, radiusValue);
+          } else {
+            context.rect(destX, destY, cellW, cellH);
+          }
+          context.clip();
+          context.drawImage(
+            img,
+            srcX,
+            srcY,
+            cellW,
+            cellH,
+            destX,
+            destY,
+            cellW,
+            cellH,
+          );
+          context.restore();
+        } else {
+          context.drawImage(
+            img,
+            srcX,
+            srcY,
+            cellW,
+            cellH,
+            destX,
+            destY,
+            cellW,
+            cellH,
+          );
+        }
+      }
     };
     gsap.ticker.add(renderEngine);
 
@@ -162,7 +299,7 @@ export function LandingPage() {
           0,
         )
         .to(
-          navLinksRef.current,
+          navbarRef.current,
           { opacity: 1, y: 0, ease: "power2.out", duration: 1.5 },
           0,
         )
@@ -387,13 +524,13 @@ export function LandingPage() {
 
     const hoverBoxEl = hoverBoxRef.current;
     let xTo = gsap.quickTo(hoverBoxEl, "x", {
-      duration: 0.6,
-      ease: "power4.out",
-    });
-    let yTo = gsap.quickTo(hoverBoxEl, "y", {
-      duration: 0.6,
-      ease: "power4.out",
-    });
+        duration: 0.6,
+        ease: "power4.out",
+      }),
+      yTo = gsap.quickTo(hoverBoxEl, "y", {
+        duration: 0.6,
+        ease: "power4.out",
+      });
 
     const handleHoverListMouse = (e: MouseEvent) => {
       xTo(e.clientX + 20);
@@ -409,6 +546,7 @@ export function LandingPage() {
     }
 
     return () => {
+      window.removeEventListener("mousemove", handleGlobeMouseMove);
       if (capsContainer)
         capsContainer.removeEventListener(
           "mousemove",
@@ -417,9 +555,8 @@ export function LandingPage() {
       gsap.ticker.remove(renderEngine);
       ctx.revert();
     };
-  }, [puzzlePieces, activeCap]);
+  }, [puzzlePieces]);
 
-  // 3. FOOTER MOUSE KINETIC TRACKING (TypeScript event wrapper)
   const handleFooterMouseMove = (e: React.MouseEvent<HTMLElement>) => {
     if (!footerRef.current) return;
     const chars = footerRef.current.querySelectorAll(".footer-char");
@@ -428,7 +565,6 @@ export function LandingPage() {
       const rect = char.getBoundingClientRect();
       const centerX = rect.left + rect.width / 2;
       const centerY = rect.top + rect.height / 2;
-
       const distX = e.clientX - centerX;
       const distY = e.clientY - centerY;
       const distance = Math.hypot(distX, distY);
@@ -502,7 +638,7 @@ export function LandingPage() {
         </div>
       </div>
 
-      <div className="fixed top-8 md:top-12 left-6 md:left-[4vw] z-50 pointer-events-none">
+      <div className="fixed top-8 md:top-12 left-6 md:left-[4vw] z-[100] pointer-events-none mix-blend-difference">
         <h1
           ref={logoTextRef}
           className="text-[24vw] md:text-[24vw] whitespace-nowrap font-['AeroSemibold'] text-[#f4f4f5] uppercase tracking-[-0.04em] leading-[0.8] m-0 select-none origin-top-left"
@@ -510,27 +646,103 @@ export function LandingPage() {
           SENT<span className="lowercase inline-block">ri</span>X
         </h1>
       </div>
+      <div
+        ref={navbarRef}
+        className="fixed top-8 md:top-12 right-6 md:right-[4vw] z-[110] opacity-0 translate-y-[-10px] hidden md:flex gap-4 md:gap-8 items-center pt-2 pointer-events-auto"
+      >
+        <button className="font-['DM_Mono',monospace] text-xs md:text-sm tracking-widest text-[#f4f4f5] hover:text-[#a1a1aa] transition-colors border border-zinc-800 px-6 py-2 md:py-2.5 rounded-full bg-black hover:bg-zinc-900 uppercase hidden sm:block">
+          Join Us
+        </button>
+        <button
+          onClick={() => setIsMenuOpen(!isMenuOpen)}
+          className="group relative flex items-center justify-between w-[100px] md:w-[130px] bg-black border border-zinc-800 rounded-full p-1 pl-4 md:pl-5 cursor-pointer hover:border-zinc-600 transition-colors"
+        >
+          <span className="font-['DM_Mono',monospace] text-xs md:text-sm text-[#f4f4f5] tracking-widest uppercase relative z-10 transition-opacity duration-300 w-8">
+            {isMenuOpen ? "CLOSE" : "MENU"}
+          </span>
+          <div className="relative w-8 h-8 md:w-10 md:h-10 rounded-full bg-zinc-800 group-hover:bg-[#f4f4f5] transition-colors duration-300 flex items-center justify-center flex-shrink-0">
+            <div className="relative w-4 h-[10px]">
+              <span
+                className={`absolute left-0 w-full h-[1px] bg-white group-hover:bg-black transition-all duration-300 origin-center ${isMenuOpen ? "top-1/2 -translate-y-1/2 rotate-45" : "top-0"}`}
+              />
+              <span
+                className={`absolute left-0 w-full h-[1px] bg-white group-hover:bg-black transition-all duration-300 origin-center ${isMenuOpen ? "top-1/2 -translate-y-1/2 -rotate-45" : "bottom-0"}`}
+              />
+            </div>
+          </div>
+        </button>
+      </div>
 
       <div
-        ref={navLinksRef}
-        className="fixed top-12 right-6 md:right-[4vw] z-50 opacity-0 translate-y-[-10px] hidden md:flex gap-10 pt-4 pointer-events-auto"
+        ref={menuOverlayRef}
+        className="fixed inset-0 w-full h-screen bg-[#0b0b0b] z-[100] translate-y-full flex flex-col justify-between pt-32 md:pt-40 pb-10 px-6 md:px-[6vw] overflow-hidden pointer-events-auto"
       >
-        {["[ OVERVIEW ]", "[ CAPABILITIES ]", "[ WORKFLOW ]"].map(
-          (link, index) => (
-            <a
-              key={index}
-              href="#"
-              className="font-['DM_Mono',monospace] text-[#a1a1aa] text-xs tracking-[0.2em] hover:text-[#f4f4f5] transition-colors duration-300"
-            >
-              {link}
-            </a>
-          ),
-        )}
+        <div className="flex w-full flex-col md:flex-row justify-between items-start md:mt-10 gap-16 md:gap-0">
+          <div className="flex flex-col gap-2 md:gap-4">
+            {["Overview", "Capabilities", "Platform", "Contact"].map(
+              (item, idx) => (
+                <div key={idx} className="overflow-hidden">
+                  <a
+                    href="#"
+                    className="menu-link-line inline-block text-[4rem] md:text-[6rem] font-['AeroRetina'] text-[#f4f4f5] tracking-tight translate-y-[120%] leading-none hover:opacity-50 transition-opacity"
+                  >
+                    {item}
+                  </a>
+                </div>
+              ),
+            )}
+          </div>
+          <div className="flex flex-col gap-8 text-[#a1a1aa] font-['DM_Mono',monospace] text-sm uppercase tracking-widest">
+            <div className="flex flex-col gap-1">
+              <div className="overflow-hidden">
+                <span className="menu-link-line inline-block translate-y-[120%]">
+                  SENTriX
+                </span>
+              </div>
+              <div className="overflow-hidden">
+                <span className="menu-link-line inline-block translate-y-[120%]">
+                  CYBER SECURITY HQ
+                </span>
+              </div>
+              <div className="overflow-hidden">
+                <span className="menu-link-line inline-block translate-y-[120%]">
+                  NEW YORK, USA
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="overflow-hidden">
+                <a
+                  href="#"
+                  className="menu-link-line inline-block translate-y-[120%] hover:text-white"
+                >
+                  TWITTER
+                </a>
+              </div>
+              <div className="overflow-hidden">
+                <a
+                  href="#"
+                  className="menu-link-line inline-block translate-y-[120%] hover:text-white"
+                >
+                  LINKEDIN
+                </a>
+              </div>
+              <div className="overflow-hidden">
+                <a
+                  href="#"
+                  className="menu-link-line inline-block translate-y-[120%] hover:text-white"
+                >
+                  GITHUB
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div
         ref={pinContainerRef}
-        className="relative w-full h-screen overflow-hidden flex flex-col justify-end bg-black z-0"
+        className="relative w-full h-screen overflow-hidden flex flex-col justify-end bg-black z-0 pointer-events-none"
       >
         <div
           ref={modelWrapperRef}
@@ -553,7 +765,7 @@ export function LandingPage() {
           </div>
           <canvas
             ref={canvasRef}
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[130vw] md:w-[70vw] h-auto mix-blend-screen opacity-0 z-10"
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[130vw] md:w-[70vw] h-auto mix-blend-screen opacity-0 z-10 pointer-events-auto"
           />
         </div>
 
@@ -755,15 +967,15 @@ export function LandingPage() {
       </div>
 
       <section
-        ref={capabilitiesSectionRef as React.RefObject<HTMLSelectElement>}
+        ref={capabilitiesSectionRef}
         className="w-full relative z-20 bg-black pt-32 pb-40 px-6 md:px-[6vw] flex flex-col overflow-hidden"
-        onMouseLeave={() =>
+        onMouseLeave={() => {
           gsap.to(hoverBoxRef.current, {
             scale: 0.8,
             opacity: 0,
             duration: 0.4,
-          })
-        }
+          });
+        }}
       >
         <div className="w-full flex flex-col mb-16 border-b border-zinc-800 pb-8">
           <div className="overflow-hidden leading-[1.2]">
@@ -838,7 +1050,7 @@ export function LandingPage() {
       </section>
 
       <section
-        ref={workflowSectionRef as React.RefObject<HTMLSelectElement>}
+        ref={workflowSectionRef}
         className="w-full relative z-20 bg-[#000] py-32 md:py-40 px-6 md:px-[6vw] overflow-hidden"
       >
         <div className="w-full flex flex-col items-center text-center mb-32 z-10 relative">
