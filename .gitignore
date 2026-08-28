@@ -64,3 +64,6 @@ check_db*.py
 .pytest_cache/
 backend/.pytest_cache/
 **/siem_test.db*
+
+# Presentations
+*.pptx
