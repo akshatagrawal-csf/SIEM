@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "@studio-freight/lenis";
-import { Link } from "react-router-dom";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -663,6 +663,32 @@ export function LandingPage() {
           SENT<span className="lowercase inline-block">ri</span>X
         </h1>
       </div>
+      <div
+        ref={navbarRef}
+        className="fixed top-8 md:top-12 right-6 md:right-[4vw] z-[110] opacity-0 translate-y-[-10px] hidden md:flex gap-4 md:gap-8 items-center pt-2 pointer-events-auto"
+      >
+        <Link to="/login" className="font-['DM_Mono',monospace] text-xs md:text-sm tracking-widest text-[#f4f4f5] hover:text-[#a1a1aa] transition-colors border border-zinc-800 px-6 py-2 md:py-2.5 rounded-full bg-black hover:bg-zinc-900 uppercase hidden sm:block">
+          Sign In
+        </Link>
+        <button
+          onClick={() => setIsMenuOpen(!isMenuOpen)}
+          className="group relative flex items-center justify-between w-[100px] md:w-[130px] bg-black border border-zinc-800 rounded-full p-1 pl-4 md:pl-5 cursor-pointer hover:border-zinc-600 transition-colors"
+        >
+          <span className="font-['DM_Mono',monospace] text-xs md:text-sm text-[#f4f4f5] tracking-widest uppercase relative z-10 transition-opacity duration-300 w-8">
+            {isMenuOpen ? "CLOSE" : "MENU"}
+          </span>
+          <div className="relative w-8 h-8 md:w-10 md:h-10 rounded-full bg-zinc-800 group-hover:bg-[#f4f4f5] transition-colors duration-300 flex items-center justify-center flex-shrink-0">
+            <div className="relative w-4 h-[10px]">
+              <span
+                className={`absolute left-0 w-full h-[1px] bg-white group-hover:bg-black transition-all duration-300 origin-center ${isMenuOpen ? "top-1/2 -translate-y-1/2 rotate-45" : "top-0"}`}
+              />
+              <span
+                className={`absolute left-0 w-full h-[1px] bg-white group-hover:bg-black transition-all duration-300 origin-center ${isMenuOpen ? "top-1/2 -translate-y-1/2 -rotate-45" : "bottom-0"}`}
+              />
+            </div>
+          </div>
+        </button>
+      </div>
 
       {/* NAVBAR */}
       <div
@@ -991,13 +1017,13 @@ export function LandingPage() {
       <section
         ref={capabilitiesSectionRef}
         className="w-full relative z-20 bg-black pt-32 pb-40 px-6 md:px-[6vw] flex flex-col overflow-hidden"
-        onMouseLeave={() =>
+        onMouseLeave={() => {
           gsap.to(hoverBoxRef.current, {
             scale: 0.8,
             opacity: 0,
             duration: 0.4,
-          })
-        }
+          });
+        }}
       >
         <div className="w-full flex flex-col mb-16 border-b border-zinc-800 pb-8">
           <div className="overflow-hidden leading-[1.2]">
