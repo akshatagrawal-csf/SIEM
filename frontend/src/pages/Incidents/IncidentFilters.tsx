@@ -1,6 +1,3 @@
-import { Search } from "lucide-react";
-import { Input } from "@/components/ui/input";
-
 interface IncidentFiltersProps {
   search: string;
   onSearchChange: (val: string) => void;
@@ -19,51 +16,59 @@ export function IncidentFilters({
   onSeverityChange,
 }: IncidentFiltersProps) {
   return (
-    <div className="bg-card border border-border/50 rounded-xl p-4 shadow-sm space-y-4">
-      <div className="flex flex-col md:flex-row gap-4">
-        {/* Search Input */}
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input 
-            placeholder="Search incidents by title or source IP..." 
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-9 bg-muted/30 border-border/50"
-          />
-        </div>
+    <div className="flex flex-col xl:flex-row gap-6 items-start xl:items-center justify-between w-full font-['DM_Mono',monospace]">
+      
+      {/* SEARCH INPUT */}
+      <div className="w-full xl:w-1/3 flex flex-col gap-2">
+        <label className="text-[9px] text-zinc-500 tracking-[0.2em] uppercase">Incident Query Filter</label>
+        <input 
+          type="text"
+          placeholder="Search by title, IP, or ID..." 
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          className="w-full bg-[#050505] border border-zinc-800 focus:border-[#f4f4f5] outline-none px-4 py-2.5 text-xs text-[#f4f4f5] transition-colors placeholder:text-zinc-700 rounded-none"
+        />
+      </div>
+
+      {/* FILTER DROPDOWNS */}
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-4 w-full xl:w-auto">
         
-        {/* Severity Filter */}
-        <div className="w-full md:w-48">
+        {/* SEVERITY DROPDOWN */}
+        <div className="flex flex-col gap-2 flex-1 min-w-[150px]">
+          <label className="text-[9px] text-zinc-500 tracking-[0.2em] uppercase">Severity Vector</label>
           <select 
             value={severity}
             onChange={(e) => onSeverityChange(e.target.value)}
-            className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-muted/30 px-3 py-2 text-sm ring-offset-background cursor-pointer hover:border-primary/50 transition-colors"
+            className="w-full bg-[#050505] border border-zinc-800 focus:border-[#f4f4f5] outline-none px-4 py-2.5 text-xs text-[#f4f4f5] uppercase transition-colors appearance-none cursor-pointer rounded-none"
           >
-            <option value="All">All Severities</option>
-            <option value="Critical">Critical</option>
-            <option value="High">High</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
+            <option value="All">ALL SEVERITIES</option>
+            <option value="Critical" className="text-[#d83535]">CRITICAL</option>
+            <option value="High" className="text-orange-500">HIGH</option>
+            <option value="Medium" className="text-yellow-500">MEDIUM</option>
+            <option value="Low" className="text-cyan-500">LOW</option>
           </select>
         </div>
 
-        {/* Status Filter */}
-        <div className="w-full md:w-48">
+        {/* STATUS DROPDOWN */}
+        <div className="flex flex-col gap-2 flex-1 min-w-[150px]">
+          <label className="text-[9px] text-zinc-500 tracking-[0.2em] uppercase">Incident State</label>
           <select 
             value={status}
             onChange={(e) => onStatusChange(e.target.value)}
-            className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-muted/30 px-3 py-2 text-sm ring-offset-background cursor-pointer hover:border-primary/50 transition-colors"
+            className="w-full bg-[#050505] border border-zinc-800 focus:border-[#f4f4f5] outline-none px-4 py-2.5 text-xs text-[#f4f4f5] uppercase transition-colors appearance-none cursor-pointer rounded-none"
           >
-            <option value="All">All Statuses</option>
-            <option value="new">New</option>
-            <option value="acknowledged">Acknowledged</option>
-            <option value="investigating">Investigating</option>
-            <option value="escalated">Escalated</option>
-            <option value="resolved">Resolved</option>
-            <option value="closed">Closed</option>
+            <option value="All">ALL STATES</option>
+            <option value="new" className="text-blue-400">NEW</option>
+            <option value="acknowledged" className="text-purple-400">ACKNOWLEDGED</option>
+            <option value="investigating" className="text-yellow-400">INVESTIGATING</option>
+            <option value="escalated" className="text-red-500">ESCALATED</option>
+            <option value="resolved" className="text-green-400">RESOLVED</option>
+            <option value="closed" className="text-zinc-500">CLOSED</option>
           </select>
         </div>
+
       </div>
+
     </div>
   );
 }

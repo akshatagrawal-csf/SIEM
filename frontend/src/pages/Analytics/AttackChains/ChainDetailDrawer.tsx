@@ -1,16 +1,8 @@
 import { useState, useEffect } from "react";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
 import type { AttackChainResponse, AttackChainStageResponse } from "@/api/chains";
 import { format, parseISO } from "date-fns";
-import { Link2, Activity, Info, ShieldAlert, Crosshair } from "lucide-react";
-import { SeverityBadge } from "@/components/ui-custom/SeverityBadge";
-import { StatusBadge } from "@/components/ui-custom/StatusBadge";
-import { Separator } from "@/components/ui/separator";
+import { Link2, ShieldAlert, Crosshair, Cpu } from "lucide-react";
 import { StageTimeline } from "./StageTimeline";
 
 interface ChainDetailDrawerProps {
@@ -22,10 +14,9 @@ interface ChainDetailDrawerProps {
 export function ChainDetailDrawer({ chain, open, onOpenChange }: ChainDetailDrawerProps) {
   const [selectedStage, setSelectedStage] = useState<AttackChainStageResponse | null>(null);
 
-  // Reset selected stage when opening a new chain
+  // Auto-Select First Chronological Block logic!
   useEffect(() => {
     if (chain && chain.stages.length > 0) {
-      // Sort and select the first stage by default
       const sorted = [...chain.stages].sort((a, b) => a.stage_number - b.stage_number);
       setSelectedStage(sorted[0]);
     } else {
@@ -37,136 +28,164 @@ export function ChainDetailDrawer({ chain, open, onOpenChange }: ChainDetailDraw
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-[800px] overflow-y-auto p-0 flex flex-col h-full bg-background">
-        <SheetHeader className="p-6 pb-4 border-b sticky top-0 bg-background/95 backdrop-blur z-20 shadow-sm shrink-0">
-          <div className="flex items-center justify-between">
-            <SheetTitle className="flex items-center gap-2 text-xl font-heading">
-              <Link2 className="w-5 h-5 text-primary" />
-              {chain.name || `Attack Chain #${chain.id}`}
-            </SheetTitle>
-            <div className="flex items-center gap-2 pr-6">
-              <SeverityBadge severity={chain.severity || "Low"} />
-              <StatusBadge status={chain.status || "active"} />
-            </div>
+      
+      {/* 
+         Overrides standard generic popup styles! 
+         Uses pure brutalist border layouts `max-w-7xl` explicitly keeping Terminal widths! 
+      */}
+      <SheetContent 
+        side="right" 
+        className="w-full sm:max-w-4xl lg:max-w-[1200px] border-l border-zinc-900 bg-[#000] p-0 flex flex-col h-full font-['DM_Mono',monospace]"
+      >
+        
+        {/* =======================================================
+           HEADER TERMINAL SPEC BAR
+           ======================================================= */}
+        <SheetHeader className="p-6 md:p-10 pb-8 border-b border-zinc-900 bg-[#030303] shrink-0 text-left z-20 shadow-[0_0_25px_rgba(0,0,0,1)] flex flex-col space-y-0">
+          
+          <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-6 mb-6">
+             <div className="flex flex-col gap-3">
+               <span className="text-[10px] text-[#06b6d4] uppercase tracking-widest flex items-center gap-2">
+                 <Link2 className="w-3 h-3 text-[#06b6d4]" /> // TRACED KINETIC MATRIX 
+               </span>
+               <h1 className="font-['AeroRetina'] text-3xl md:text-[3rem] text-[#f4f4f5] tracking-tight leading-none m-0 uppercase max-w-2xl break-words">
+                 {chain.name || `CH_HSH_#${chain.id}`}
+               </h1>
+             </div>
+             
+             {/* Tag Layout replacing Badges natively with hard borders */}
+             <div className="flex items-center gap-3 shrink-0">
+               <span className={`px-4 py-1.5 text-[9px] uppercase tracking-[0.2em] border border-red-500/30 text-red-500 bg-[#050505]`}>
+                 SEV: {chain.severity || "UNKNOWN"}
+               </span>
+               <span className={`px-4 py-1.5 text-[9px] uppercase tracking-[0.2em] border border-blue-500/30 text-blue-500 bg-[#050505]`}>
+                 STAT: {chain.status || "UNKNOWN"}
+               </span>
+             </div>
           </div>
           
-          <div className="flex flex-wrap gap-x-6 gap-y-2 mt-4 text-sm text-muted-foreground">
-            <div>
-              <span className="font-semibold text-foreground mr-1">Risk Score:</span> 
-              <span className={chain.risk_score && chain.risk_score >= 70 ? 'text-destructive font-bold' : ''}>
+          {/* Cyber Spec Sheet Flex Box Wrapper! */}
+          <div className="flex flex-wrap gap-x-12 gap-y-4 pt-6 border-t border-zinc-900 text-xs">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-600">Risk Matrix Score</span> 
+              <span className={`text-[13px] tracking-widest font-semibold ${chain.risk_score && chain.risk_score >= 70 ? 'text-[#d83535]' : 'text-zinc-300'}`}>
                 {chain.risk_score || "N/A"}
               </span>
             </div>
-            <div>
-              <span className="font-semibold text-foreground mr-1">Chain Confidence:</span> 
-              <span className="italic text-muted-foreground">Unavailable (Not provided by API)</span>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-600">Vector Confidence</span> 
+              <span className="text-xs text-zinc-600 tracking-wider">NULL</span>
             </div>
-            <div>
-              <span className="font-semibold text-foreground mr-1">Correlated Events:</span> 
-              {chain.stages.length}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-600">Correlated Nodes</span> 
+              <span className="text-[13px] tracking-widest font-semibold text-[#f4f4f5]">{chain.stages.length}</span>
             </div>
-            <div>
-              <span className="font-semibold text-foreground mr-1">Target:</span> 
-              {chain.target_system || "Unknown"}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-600">Intercepted Target</span> 
+              <span className="text-xs text-[#06b6d4] tracking-wide uppercase break-all">{chain.target_system || "NULL_ADDR"}</span>
             </div>
-            <div>
-              <span className="font-semibold text-foreground mr-1">Attacker IP:</span> 
-              <span className="font-mono text-primary">{chain.source_ip || "Unknown"}</span>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-600">Src Origin Address</span> 
+              <span className="text-xs text-[#d83535] tracking-wide uppercase">{chain.source_ip || "NULL_ADDR"}</span>
             </div>
           </div>
+
         </SheetHeader>
 
-        <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
-          {/* Left panel: Timeline */}
-          <div className="w-full md:w-1/2 p-6 overflow-y-auto border-r border-border/50 bg-muted/10">
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-6 text-foreground uppercase tracking-wider">
-              <Activity className="w-4 h-4 text-primary" /> Lifecycle Stages
-            </h3>
-            <StageTimeline 
-              stages={chain.stages} 
-              selectedStageId={selectedStage?.id} 
-              onSelectStage={setSelectedStage} 
-            />
+        {/* =======================================================
+           2-COL BODY: LOG HISTORY [LEFT] | TARGET INSPECT [RIGHT]
+           ======================================================= */}
+        <div className="flex-1 overflow-hidden flex flex-col md:flex-row w-full relative">
+          
+          {/* LEFT SPLIT (TIMELINE MAP) */}
+          <div className="w-full md:w-1/2 p-6 md:p-10 overflow-y-auto border-r border-zinc-900 bg-[#050505] custom-scrollbar min-h-[30vh]">
+            <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-600 block mb-6">// Execution Trace Hierarchy</span>
+            
+            {/* Using internal timeline element. Should be modified implicitly inline using transparent BG wrappers or text tracking updates specifically replacing UI. */}
+            <div className="w-full relative z-10 font-sans md:font-mono">
+              <StageTimeline 
+                stages={chain.stages} 
+                selectedStageId={selectedStage?.id} 
+                onSelectStage={setSelectedStage} 
+              />
+            </div>
           </div>
 
-          {/* Right panel: Selected Stage Details */}
-          <div className="w-full md:w-1/2 p-6 overflow-y-auto bg-background">
+          {/* RIGHT SPLIT (ANALYTICS ENGINE DETAILS) */}
+          <div className="w-full md:w-1/2 p-6 md:p-10 overflow-y-auto bg-[#030303] custom-scrollbar min-h-[40vh]">
             {selectedStage ? (
-              <div className="space-y-6 animate-in fade-in duration-300">
-                <h3 className="text-lg font-semibold flex items-center gap-2 text-foreground">
-                  <Crosshair className="w-5 h-5 text-primary" /> Stage Details
-                </h3>
+              
+              <div className="flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <span className="text-[9px] uppercase tracking-[0.2em] text-[#06b6d4] block mb-8 border-b border-zinc-900 pb-4">
+                   // Node Sequence Inspector [ID: {selectedStage.id}]
+                </span>
                 
-                <div className="space-y-4 text-sm">
-                  <div>
-                    <span className="text-muted-foreground block mb-1">MITRE Tactic</span>
-                    <span className="font-medium bg-secondary/30 px-2 py-1 rounded text-secondary-foreground border border-border/50">
-                      {selectedStage.attack_type || "Unknown Tactic"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block mb-1">Technique ID</span>
-                    <span className="italic text-muted-foreground flex items-center gap-1"><Info className="w-3 h-3"/> Unavailable (Not provided by API)</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block mb-1">Detection Rule</span>
-                    <span className="italic text-muted-foreground flex items-center gap-1"><Info className="w-3 h-3"/> Unavailable (Not provided by API)</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block mb-1">Severity</span>
-                    <span className="font-medium text-foreground">
-                      <SeverityBadge severity={selectedStage.severity || "Informational"} />
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block mb-1">Timestamp</span>
-                    <span className="font-medium text-foreground">
-                      {selectedStage.timestamp ? format(parseISO(selectedStage.timestamp), "MMM dd, yyyy HH:mm:ss") : "Unavailable"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block mb-1">Risk Score</span>
-                    <span className="italic text-muted-foreground flex items-center gap-1"><Info className="w-3 h-3"/> Unavailable (Not provided by API)</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block mb-1">Description</span>
-                    <span className="text-foreground leading-relaxed">
-                      {selectedStage.description || "No description provided."}
-                    </span>
-                  </div>
-                </div>
-
-                <Separator />
-
-                {/* Graceful Handling of Missing Backend Capabilities */}
-                <div className="space-y-4">
-                  <h4 className="font-semibold text-foreground flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-warning" /> Advanced Analysis
-                  </h4>
+                <div className="flex flex-col gap-6 w-full">
                   
-                  <div className="bg-muted/30 border border-border/50 rounded-lg p-4 space-y-3">
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="text-muted-foreground">AI Recommendation</span>
-                      <span className="text-muted-foreground/60 flex items-center gap-1 italic"><Info className="w-3 h-3"/> Unavailable (Not provided by API)</span>
+                  {/* ATT&CK IDENTIFICATION */}
+                  <div className="flex flex-col bg-[#050505] border border-zinc-800 p-5 w-full relative">
+                    <div className="absolute top-0 right-0 w-3 h-3 border-t border-r border-zinc-600" />
+                    <span className="text-[9px] text-zinc-600 tracking-[0.2em] uppercase mb-1 flex items-center gap-2">
+                       <Crosshair className="w-3 h-3 text-red-500" /> Mitre Identity Block
+                    </span>
+                    <h3 className="text-xl md:text-2xl text-[#f4f4f5] font-['AeroRetina'] tracking-tight m-0 uppercase">
+                      {selectedStage.attack_type || "UNKNOWN TYPE"}
+                    </h3>
+                  </div>
+
+                  {/* DOUBLE COL UI PARAMS */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="flex flex-col bg-black border border-zinc-900 p-4">
+                      <span className="text-[9px] text-zinc-600 tracking-[0.2em] uppercase mb-2">Stage Timeline</span>
+                      <span className="text-xs text-zinc-300">
+                        {selectedStage.timestamp ? format(parseISO(selectedStage.timestamp), "yy.MM.dd // HH:mm:ss") : "NULL"}
+                      </span>
+                    </div>
+                    
+                    <div className="flex flex-col bg-black border border-zinc-900 p-4">
+                      <span className="text-[9px] text-zinc-600 tracking-[0.2em] uppercase mb-2">Severity Logic</span>
+                      <span className="text-xs text-orange-500 uppercase tracking-widest">{selectedStage.severity || "INF"}</span>
+                    </div>
+
+                    <div className="flex flex-col bg-black border border-zinc-900 p-4 opacity-50">
+                      <span className="text-[9px] text-zinc-600 tracking-[0.2em] uppercase mb-2">Technique Flag</span>
+                      <span className="text-[10px] text-zinc-500">NULL RECORD</span>
+                    </div>
+
+                    <div className="flex flex-col bg-black border border-zinc-900 p-4 opacity-50">
+                      <span className="text-[9px] text-zinc-600 tracking-[0.2em] uppercase mb-2">Rule Vector ID</span>
+                      <span className="text-[10px] text-zinc-500">NULL RECORD</span>
                     </div>
                   </div>
-                </div>
 
-                <Separator />
-
-                <div className="space-y-4">
-                  <h4 className="font-semibold text-foreground flex items-center gap-2">
-                    Raw Event Data
-                  </h4>
-                  <div className="bg-zinc-950 p-4 rounded-lg border border-border/50 text-xs text-muted-foreground italic text-center">
-                    Full raw JSON for correlated events is not exposed in this API version.
+                  {/* PARAGRAPH TRACE */}
+                  <div className="flex flex-col mt-4">
+                    <span className="text-[9px] text-zinc-500 tracking-[0.2em] uppercase mb-2 border-b border-zinc-900 pb-2">Analysis Extractor Result</span>
+                    <p className="text-[13px] leading-[1.65] font-light text-zinc-400 mt-2 bg-[#050505] p-5 border border-zinc-900 whitespace-pre-wrap shadow-[inset_0_0_20px_rgba(0,0,0,0.8)]">
+                      {selectedStage.description || "[ Node did not append correlational reasoning or sequence flags strings to master buffer limit space. ]"}
+                    </p>
                   </div>
+
+                  {/* UNAVAILABLE / REDUNDANT BACKEND ACCENTS */}
+                  <div className="flex flex-col border border-dashed border-zinc-800 bg-[#050505] p-5 mt-6 gap-3">
+                    <span className="text-[10px] text-zinc-600 tracking-[0.2em] uppercase flex items-center gap-2">
+                       <Cpu className="w-3 h-3" /> External Agent Processing Output
+                    </span>
+                    <p className="text-[10px] text-zinc-500 uppercase tracking-wider leading-relaxed text-center py-4 opacity-70">
+                       [ Backend logic parser models unprovisioned for current stage. Correlated extraction failed via lack of input schema mappings for machine execution format rendering API outputs empty. ]
+                    </p>
+                  </div>
+
                 </div>
 
               </div>
             ) : (
-              <div className="h-full flex items-center justify-center text-muted-foreground">
-                Select a stage from the timeline to view details.
+              // BLANK STANDBY COMPONENT
+              <div className="h-full flex flex-col items-center justify-center opacity-40">
+                 <ShieldAlert className="w-8 h-8 text-zinc-600 mb-4" />
+                 <span className="text-[10px] text-zinc-500 uppercase tracking-[0.3em]">
+                   Select sequential trace node ID left to analyze structural payload parameters.
+                 </span>
               </div>
             )}
           </div>

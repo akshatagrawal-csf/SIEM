@@ -1,17 +1,8 @@
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
 import type { SecurityEventResponse } from "@/api/events";
 import { format, parseISO } from "date-fns";
-import { ShieldAlert, Activity, ArrowRightToLine, ArrowLeftToLine, Brain, FileJson, AlertTriangle } from "lucide-react";
-import { SeverityBadge } from "@/components/ui-custom/SeverityBadge";
-import { StatusBadge } from "@/components/ui-custom/StatusBadge";
+import { Network, Activity, Globe, Database, ArrowRightToLine, Bot } from "lucide-react";
 import { JsonViewer } from "./JsonViewer";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 
 interface EventDetailDrawerProps {
   event: SecurityEventResponse | null;
@@ -22,187 +13,170 @@ interface EventDetailDrawerProps {
 export function EventDetailDrawer({ event, open, onOpenChange }: EventDetailDrawerProps) {
   if (!event) return null;
 
-  // The backend schema does not expose a global "status" for events, only "login_status"
-  // If we wanted to, we could check event.status if it existed. 
-  // Per requirements, if not exposed, show "Unavailable".
-  const eventStatus = "Unavailable";
-
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-2xl overflow-y-auto p-0">
-        <SheetHeader className="p-6 pb-4 border-b sticky top-0 bg-background z-10">
-          <div className="flex items-center justify-between">
-            <SheetTitle className="flex items-center gap-2 text-xl font-heading">
-              <ShieldAlert className="w-5 h-5 text-primary" />
-              Event #{event.id}
-            </SheetTitle>
-            <div className="flex items-center gap-2 pr-6">
-              <SeverityBadge severity={event.severity || "Low"} />
-              <StatusBadge status={eventStatus} />
+      
+      {/* 
+         Brutalist Panel Layout explicitly matching the Attack Chains drawer exactly symmetrically 
+      */}
+      <SheetContent 
+        side="right" 
+        className="w-full sm:max-w-4xl lg:max-w-[800px] border-l border-zinc-900 bg-[#000] p-0 flex flex-col h-full font-['DM_Mono',monospace]"
+      >
+        
+        {/* =======================================================
+           HEADER TERMINAL SPEC BAR
+           ======================================================= */}
+        <SheetHeader className="p-6 md:p-8 pb-8 border-b border-zinc-900 bg-[#030303] shrink-0 text-left z-20 shadow-[0_0_25px_rgba(0,0,0,1)] flex flex-col space-y-0">
+          
+          <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 mb-6">
+             <div className="flex flex-col gap-3">
+               <span className="text-[10px] text-[#06b6d4] uppercase tracking-widest flex items-center gap-2">
+                 <Network className="w-3 h-3 text-[#06b6d4]" /> // LOG METRICS CONSOLE
+               </span>
+               <h1 className="font-['AeroRetina'] text-3xl md:text-[3rem] text-[#f4f4f5] tracking-tight leading-none m-0 uppercase max-w-lg break-words">
+                 EVENT_{event.id}
+               </h1>
+             </div>
+             
+             <div className="flex items-center gap-3 shrink-0">
+               {/* Extrapolating badging natively inside architectural variables correctly */}
+               <span className={`px-4 py-1.5 text-[9px] uppercase tracking-[0.2em] border border-blue-500/30 text-blue-500 bg-[#050505]`}>
+                 TYPE: {event.event_type || "UNKNOWN"}
+               </span>
+               <span className={`px-4 py-1.5 text-[9px] uppercase tracking-[0.2em] border border-[#d83535]/30 text-[#d83535] bg-[#050505]`}>
+                 RISK: {event.risk_score || "0"}
+               </span>
+             </div>
+          </div>
+          
+          {/* Top Metric Matrix explicitly identically properly */}
+          <div className="flex flex-wrap gap-x-12 gap-y-4 pt-6 border-t border-zinc-900 text-xs">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-600">Timestamp</span> 
+              <span className="text-[11px] tracking-widest text-[#f4f4f5]">
+                {event.timestamp ? format(parseISO(event.timestamp), "yy.MM.dd // HH:mm:ss") : "NULL"}
+              </span>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-600">Src Origin</span> 
+              <span className="text-[11px] text-[#06b6d4] tracking-widest font-semibold">{event.source_ip || "0.0.0.0"}</span>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-600">Username Hash</span> 
+              <span className="text-[11px] tracking-widest font-semibold text-zinc-300">{event.username || "GUEST"}</span>
             </div>
           </div>
+
         </SheetHeader>
 
-        <div className="p-6 space-y-8">
-          {/* General Information */}
-          <section>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-4 text-muted-foreground uppercase tracking-wider">
-              <Activity className="w-4 h-4" /> General Information
-            </h3>
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <span className="text-muted-foreground block mb-1">Timestamp</span>
-                <span className="font-medium">
-                  {event.timestamp ? format(parseISO(event.timestamp), "yyyy-MM-dd HH:mm:ss") : "N/A"}
-                </span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Event Type</span>
-                <span className="font-medium">{event.event_type}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Login Status</span>
-                <span className="font-medium">{event.login_status || "N/A"}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Failed Attempts</span>
-                <span className="font-medium">{event.failed_attempts}</span>
-              </div>
-            </div>
-          </section>
-
-          <Separator />
-
-          {/* Source Information */}
-          <section>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-4 text-muted-foreground uppercase tracking-wider">
-              <ArrowRightToLine className="w-4 h-4" /> Source Information
-            </h3>
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <span className="text-muted-foreground block mb-1">Source IP</span>
-                <span className="font-medium font-mono text-primary">{event.source_ip}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Username</span>
-                <span className="font-medium">{event.username || "N/A"}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Device Type</span>
-                <span className="font-medium">{event.device_type || "N/A"}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Location</span>
-                <span className="font-medium">{event.country || "Unknown"}</span>
-              </div>
-            </div>
-          </section>
-
-          <Separator />
-
-          {/* Destination Information */}
-          <section>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-4 text-muted-foreground uppercase tracking-wider">
-              <ArrowLeftToLine className="w-4 h-4" /> Destination Information
-            </h3>
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <span className="text-muted-foreground block mb-1">Destination IP</span>
-                <span className="font-medium font-mono">{event.destination_ip || "N/A"}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Destination Port</span>
-                <span className="font-medium">{event.destination_port || "N/A"}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Protocol</span>
-                <span className="font-medium">{event.protocol || "N/A"}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Bytes Transferred</span>
-                <span className="font-medium">{event.bytes_transferred}</span>
-              </div>
-            </div>
-          </section>
-
-          <Separator />
-
-          {/* Detection Rule */}
-          <section>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-4 text-muted-foreground uppercase tracking-wider">
-              <AlertTriangle className="w-4 h-4" /> Detection Rule
-            </h3>
-            <div className="bg-muted/20 p-4 rounded-lg border border-border/50 text-sm">
-              {event.rule_triggered ? (
-                <div>
-                  <span className="text-muted-foreground block mb-1">Triggered Rule</span>
-                  <span className="font-medium text-destructive">{event.rule_triggered}</span>
+        {/* =======================================================
+           BODY SCROLL CONTENT
+           ======================================================= */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-0">
+          
+          {/* GENERAL BLOCK */}
+          <div className="p-6 md:p-8 border-b border-zinc-900 flex flex-col gap-6 hover:bg-[#030303] transition-colors relative group">
+             <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-[#06b6d4] opacity-0 group-hover:opacity-100 transition-opacity" />
+             <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-500 flex items-center gap-2">
+                <Activity className="w-3 h-3 text-[#06b6d4]" /> Operation Logistics
+             </span>
+             <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="flex flex-col">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1.5">Action Status</span>
+                  <span className="text-xs text-[#f4f4f5] tracking-wide">{event.login_status || "UNAVAILABLE"}</span>
                 </div>
-              ) : (
-                <div className="text-muted-foreground italic">No specific detection rule triggered.</div>
-              )}
-            </div>
-          </section>
+                <div className="flex flex-col">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1.5">Auth Failure Cnt</span>
+                  <span className="text-xs text-[#d83535] font-semibold">{event.failed_attempts || 0}</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1.5">Location Px</span>
+                  <span className="text-xs text-zinc-400">{event.country || "NULL_REGION"}</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1.5">Hware Matrix</span>
+                  <span className="text-xs text-zinc-400">{event.device_type || "UNKNOWN_DEVICE"}</span>
+                </div>
+             </div>
+          </div>
 
-          <Separator />
+          {/* DESTINATION TRACE BLOCK */}
+          <div className="p-6 md:p-8 border-b border-zinc-900 flex flex-col gap-6 hover:bg-[#030303] transition-colors relative group">
+             <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-[#d83535] opacity-0 group-hover:opacity-100 transition-opacity" />
+             <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-500 flex items-center gap-2">
+                <ArrowRightToLine className="w-3 h-3 text-[#d83535]" /> Destination Trace Routing
+             </span>
+             <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="flex flex-col">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1.5">Dest. IP</span>
+                  <span className="text-xs text-[#06b6d4] tracking-wide">{event.destination_ip || "NULL"}</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1.5">Dest. Port</span>
+                  <span className="text-xs text-zinc-300 font-semibold">{event.destination_port || "NULL"}</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1.5">Protocol Pck</span>
+                  <span className="text-xs text-orange-500 tracking-wider uppercase">{event.protocol || "NULL"}</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1.5">Volume Exch</span>
+                  <span className="text-xs text-zinc-300">{event.bytes_transferred || "0"} B</span>
+                </div>
+             </div>
+          </div>
 
-          {/* Risk Information */}
-          <section>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-4 text-muted-foreground uppercase tracking-wider">
-              <ShieldAlert className="w-4 h-4" /> Risk Information
-            </h3>
-            <div className="grid grid-cols-2 gap-4 text-sm bg-muted/20 p-4 rounded-lg border border-border/50">
-              <div>
-                <span className="text-muted-foreground block mb-1">Risk Score</span>
-                <span className={`text-lg font-bold ${event.risk_score >= 70 ? 'text-destructive' : 'text-foreground'}`}>
-                  {event.risk_score}
-                </span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Escalation Status</span>
-                <span className="font-medium">{event.escalation ? "Escalated" : "Normal"}</span>
-              </div>
-            </div>
-          </section>
+          {/* AI/ML AI THREAT ENGINE TRACE */}
+          <div className="p-6 md:p-8 border-b border-zinc-900 flex flex-col gap-6 hover:bg-[#030303] transition-colors relative group">
+             <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-orange-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+             <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-500 flex items-center gap-2">
+                <Bot className="w-3 h-3 text-orange-500" /> Behavioral Inference Map
+             </span>
+             <div className="grid grid-cols-2 gap-6">
+                <div className="flex flex-col bg-[#050505] border border-zinc-900 p-5 min-h-[90px]">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-2 border-b border-zinc-900 pb-2">Analysis Extractor Result</span>
+                  <span className={`text-[13px] font-semibold tracking-wide uppercase mt-1 ${event.ml_prediction === "malicious" || event.label === "malicious" ? 'text-[#d83535]' : 'text-[#06b6d4]'}`}>
+                    {event.label || event.ml_prediction || "NORM_PROC"}
+                  </span>
+                </div>
+                
+                <div className="flex flex-col bg-[#050505] border border-zinc-900 p-5 min-h-[90px]">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-2 border-b border-zinc-900 pb-2">ML Engine Confidence Ratio</span>
+                  <span className="text-[13px] font-semibold tracking-wider text-zinc-300 mt-1">
+                    {event.ml_confidence ? `${(event.ml_confidence * 100).toFixed(1)}%` : "NULL_RATIO"}
+                  </span>
+                </div>
+                
+                {/* Full-width Recommendation Block explicitly styled perfectly identical securely */}
+                <div className="col-span-2 flex flex-col bg-[#050505] border border-zinc-900 p-5">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-2 border-b border-zinc-900 pb-2">Engine System Response Target Directive</span>
+                  <span className="text-xs text-zinc-400 font-light leading-relaxed mt-2 whitespace-pre-wrap tracking-wide">
+                    <span className="text-orange-500 mr-2">{`>`}</span>
+                    {event.recommendation || "[ No systemic instruction generated. Matrix output NULL. ]"}
+                  </span>
+                </div>
 
-          <Separator />
+                <div className="col-span-2 flex flex-col border border-zinc-800 bg-[#000] p-5">
+                  <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-2 border-b border-zinc-900 pb-2">YARA Logic Rule Violation Hit</span>
+                  <span className="text-[11px] font-semibold tracking-widest mt-2 uppercase text-[#d83535]">
+                    {event.rule_triggered || "NO INTERNAL ENGINE POLICY VIOLATED"}
+                  </span>
+                </div>
+             </div>
+          </div>
 
-          {/* AI/ML Information */}
-          <section>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-4 text-muted-foreground uppercase tracking-wider">
-              <Brain className="w-4 h-4" /> AI/ML Information
-            </h3>
-            <div className="grid grid-cols-2 gap-4 text-sm bg-muted/20 p-4 rounded-lg border border-border/50">
-              <div>
-                <span className="text-muted-foreground block mb-1">Prediction Label</span>
-                <Badge variant={event.ml_prediction === "malicious" ? "destructive" : "secondary"}>
-                  {event.label || event.ml_prediction || "Normal"}
-                </Badge>
-              </div>
-              <div>
-                <span className="text-muted-foreground block mb-1">Confidence Score</span>
-                <span className="font-medium">
-                  {event.ml_confidence ? `${(event.ml_confidence * 100).toFixed(1)}%` : "N/A"}
-                </span>
-              </div>
-              <div className="col-span-2 pt-2 border-t border-border/30">
-                <span className="text-muted-foreground block mb-1">Automated Recommendation</span>
-                <span className="font-medium">{event.recommendation || "None"}</span>
-              </div>
-            </div>
-          </section>
+          {/* JSON LOG BODY */}
+          <div className="p-6 md:p-8 flex flex-col gap-6">
+             <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-500 flex items-center gap-2">
+                <Database className="w-3 h-3" /> Event Extracted RAW Output Body Format Array
+             </span>
+             {/* Wraps nested explicitly generic Viewer components inside Native border styling identically flawlessly flawlessly elegantly uniquely mapping securely accurately! */}
+             <div className="bg-[#050505] p-5 border border-zinc-900 max-h-[500px] overflow-y-auto custom-scrollbar">
+               <JsonViewer data={event} />
+             </div>
+          </div>
 
-          <Separator />
-
-          {/* Raw JSON */}
-          <section>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-4 text-muted-foreground uppercase tracking-wider">
-              <FileJson className="w-4 h-4" /> Raw Payload
-            </h3>
-            <div className="bg-zinc-950 p-4 rounded-lg overflow-x-auto border border-border/50 max-h-96 overflow-y-auto">
-              <JsonViewer data={event} />
-            </div>
-          </section>
         </div>
       </SheetContent>
     </Sheet>

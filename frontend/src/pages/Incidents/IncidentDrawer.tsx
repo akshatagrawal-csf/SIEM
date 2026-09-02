@@ -1,19 +1,9 @@
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { format, parseISO } from "date-fns";
-import { Info, LayoutList, History, MessageSquare, User as UserIcon } from "lucide-react";
-import { SeverityBadge } from "@/components/ui-custom/SeverityBadge";
-import { StatusBadge } from "@/components/ui-custom/StatusBadge";
-import { Separator } from "@/components/ui/separator";
-import { useIncidentDetail, useUpdateIncidentStatus } from "@/hooks/useIncidents";
-import { LoadingSkeleton } from "@/components/ui-custom/LoadingSkeleton";
-import { Button } from "@/components/ui/button";
-import type { IncidentResponse } from "@/api/incidents";
 import { useState } from "react";
+import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
+import type { IncidentResponse } from "@/api/incident"; // or api/incidents depending on your file structure
+import { format, parseISO } from "date-fns";
+import { LayoutList, ShieldAlert, Cpu, Activity, History, MessageSquare, User as UserIcon } from "lucide-react";
+import { useIncidentDetail, useUpdateIncidentStatus } from "@/hooks/useIncidents";
 
 interface IncidentDrawerProps {
   incident: IncidentResponse | null;
@@ -21,6 +11,42 @@ interface IncidentDrawerProps {
   onOpenChange: (open: boolean) => void;
 }
 
+/* =======================================================
+   BRUTALIST BADGES
+   ======================================================= */
+function SeverityBadge({ severity }: { severity: string }) {
+  const map: Record<string, string> = {
+    critical: "bg-[#d83535]/10 text-[#d83535] border-[#d83535]/30",
+    high: "bg-orange-500/10 text-orange-500 border-orange-500/30",
+    medium: "bg-yellow-500/10 text-yellow-500 border-yellow-500/30",
+    low: "bg-[#06b6d4]/10 text-[#06b6d4] border-[#06b6d4]/30",
+  };
+  return (
+    <span className={`px-2 py-0.5 text-[9px] uppercase tracking-widest border ${map[severity?.toLowerCase()] || "bg-zinc-900 text-zinc-400 border-zinc-800"}`}>
+      SEV: {severity || "UNKNOWN"}
+    </span>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const map: Record<string, string> = {
+    new: "text-blue-400 border-blue-400/30 bg-blue-400/5",
+    acknowledged: "text-purple-400 border-purple-400/30 bg-purple-400/5",
+    investigating: "text-yellow-400 border-yellow-400/30 bg-yellow-400/5",
+    resolved: "text-green-400 border-green-400/30 bg-green-400/5",
+    escalated: "text-red-500 border-red-500/30 bg-red-500/5",
+    closed: "text-zinc-500 border-zinc-800 bg-zinc-900/20",
+  };
+  return (
+    <span className={`px-2 py-0.5 text-[9px] uppercase tracking-[0.2em] border ${map[status?.toLowerCase()] || map.closed}`}>
+      {status || "UNKNOWN"}
+    </span>
+  );
+}
+
+/* =======================================================
+   MAIN COMPONENT
+   ======================================================= */
 export function IncidentDrawer({ incident, open, onOpenChange }: IncidentDrawerProps) {
   const { data: detail, isLoading, isError } = useIncidentDetail(incident?.id || null);
   const { mutate: updateStatus, isPending: updating } = useUpdateIncidentStatus();
@@ -31,178 +57,241 @@ export function IncidentDrawer({ incident, open, onOpenChange }: IncidentDrawerP
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-[800px] overflow-y-auto p-0 flex flex-col h-full bg-background">
-        <SheetHeader className="p-6 pb-4 border-b sticky top-0 bg-background/95 backdrop-blur z-20 shadow-sm shrink-0">
-          <div className="flex items-center justify-between mb-4">
-            <SheetTitle className="flex items-center gap-2 text-xl font-heading">
-              <LayoutList className="w-5 h-5 text-primary" />
-              Incident #{incident.id}: {incident.title}
-            </SheetTitle>
-            <div className="flex items-center gap-2 pr-6">
-              <SeverityBadge severity={incident.severity} />
-              <StatusBadge status={incident.status} />
-            </div>
+      
+      {/* 
+         Brutalist Panel Layout matching ChainDetailDrawer explicitly
+      */}
+      <SheetContent 
+        side="right" 
+        className="w-full sm:max-w-4xl lg:max-w-[800px] border-l border-zinc-900 bg-[#000] p-0 flex flex-col h-full font-['DM_Mono',monospace]"
+      >
+        
+        {/* =======================================================
+           HEADER TERMINAL SPEC BAR
+           ======================================================= */}
+        <SheetHeader className="p-6 md:p-8 pb-0 border-b border-zinc-900 bg-[#030303] shrink-0 text-left z-20 shadow-[0_0_25px_rgba(0,0,0,1)] flex flex-col space-y-0">
+          
+          <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-6 mb-6">
+             <div className="flex flex-col gap-3">
+               <span className="text-[10px] text-[#06b6d4] uppercase tracking-widest flex items-center gap-2">
+                 <LayoutList className="w-3 h-3 text-[#06b6d4]" /> // INCIDENT CASE FILE 
+               </span>
+               <h1 className="font-['AeroRetina'] text-3xl md:text-[3rem] text-[#f4f4f5] tracking-tight leading-none m-0 uppercase max-w-2xl break-words">
+                 INCIDENT_#{incident.id}: {incident.title}
+               </h1>
+             </div>
+             
+             <div className="flex items-center gap-3 shrink-0">
+               <SeverityBadge severity={incident.severity} />
+               <StatusBadge status={incident.status} />
+             </div>
           </div>
           
-          <div className="flex gap-2">
-            <Button 
-              variant={activeTab === "details" ? "default" : "outline"} 
-              size="sm" 
+          {/* TERMINAL TABS (Replaces standard rounded button rows) */}
+          <div className="flex border-t border-zinc-900 -mx-6 md:-mx-8 px-6 md:px-8 bg-[#000] overflow-x-auto">
+            <button 
               onClick={() => setActiveTab("details")}
+              className={`px-6 py-3 text-[10px] uppercase tracking-[0.2em] transition-colors border-r border-zinc-900 cursor-pointer ${
+                activeTab === "details" ? "bg-[#06b6d4]/10 text-[#06b6d4] font-semibold border-b-2 border-b-[#06b6d4]" : "text-zinc-500 hover:text-white"
+              }`}
             >
-              <Info className="w-4 h-4 mr-2" /> Details
-            </Button>
-            <Button 
-              variant={activeTab === "timeline" ? "default" : "outline"} 
-              size="sm" 
+              [ 01_DETAILS ]
+            </button>
+            <button 
               onClick={() => setActiveTab("timeline")}
+              className={`px-6 py-3 text-[10px] uppercase tracking-[0.2em] transition-colors border-r border-zinc-900 cursor-pointer ${
+                activeTab === "timeline" ? "bg-[#06b6d4]/10 text-[#06b6d4] font-semibold border-b-2 border-b-[#06b6d4]" : "text-zinc-500 hover:text-white"
+              }`}
             >
-              <History className="w-4 h-4 mr-2" /> Timeline
-            </Button>
-            <Button 
-              variant={activeTab === "comments" ? "default" : "outline"} 
-              size="sm" 
+              [ 02_TIMELINE ]
+            </button>
+            <button 
               onClick={() => setActiveTab("comments")}
+              className={`px-6 py-3 text-[10px] uppercase tracking-[0.2em] transition-colors border-r border-zinc-900 cursor-pointer ${
+                activeTab === "comments" ? "bg-[#06b6d4]/10 text-[#06b6d4] font-semibold border-b-2 border-b-[#06b6d4]" : "text-zinc-500 hover:text-white"
+              }`}
             >
-              <MessageSquare className="w-4 h-4 mr-2" /> Comments
-            </Button>
+              [ 03_COMMENTS ]
+            </button>
           </div>
+
         </SheetHeader>
 
-        <div className="flex-1 p-6 overflow-y-auto">
+        {/* =======================================================
+           BODY CONTENT AREA
+           ======================================================= */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col bg-[#000]">
           {isLoading ? (
-            <LoadingSkeleton type="card" />
+            <div className="flex h-full w-full items-center justify-center">
+               <span className="text-zinc-600 animate-pulse tracking-widest text-xs uppercase">// PARSING INCIDENT STREAM...</span>
+            </div>
           ) : isError ? (
-            <div className="text-destructive">Failed to load incident details.</div>
+            <div className="p-8 text-[#d83535] text-center">
+              <span className="text-xs uppercase tracking-widest">FATAL_ERROR: FAILED TO LOAD INCIDENT METADATA.</span>
+            </div>
           ) : detail ? (
-            <div className="animate-in fade-in duration-300">
+            <div className="animate-in fade-in duration-300 w-full h-full flex flex-col">
+              
+              {/* DETAILS TAB */}
               {activeTab === "details" && (
-                <div className="space-y-6">
-                  <div className="grid grid-cols-2 gap-4 text-sm">
-                    <div>
-                      <span className="text-muted-foreground block mb-1">Created Time</span>
-                      <span className="font-medium text-foreground">
-                        {format(parseISO(detail.created_at), "MMM dd, yyyy HH:mm:ss")}
+                <div className="p-6 md:p-8 flex flex-col gap-8">
+                  
+                  {/* METRIC PARAMS GRID */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="flex flex-col bg-[#050505] border border-zinc-900 p-4">
+                      <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1">Creation Vector</span>
+                      <span className="text-xs text-zinc-300">
+                        {format(parseISO(detail.created_at), "yyyy.MM.dd // HH:mm:ss")}
                       </span>
                     </div>
-                    <div>
-                      <span className="text-muted-foreground block mb-1">Last Updated</span>
-                      <span className="font-medium text-foreground">
-                        {format(parseISO(detail.updated_at), "MMM dd, yyyy HH:mm:ss")}
+                    
+                    <div className="flex flex-col bg-[#050505] border border-zinc-900 p-4">
+                      <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1">Last Mutated</span>
+                      <span className="text-xs text-zinc-300">
+                        {format(parseISO(detail.updated_at), "yyyy.MM.dd // HH:mm:ss")}
                       </span>
                     </div>
-                    <div>
-                      <span className="text-muted-foreground block mb-1">Assigned Analyst</span>
-                      <span className="font-medium text-foreground flex items-center gap-1">
-                        <UserIcon className="w-3 h-3 text-primary" />
-                        {detail.assigned_to_username || "Unassigned"}
+
+                    <div className="flex flex-col bg-[#050505] border border-zinc-900 p-4">
+                      <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1">Assigned Analyst</span>
+                      <span className="text-xs text-[#06b6d4] flex items-center gap-1.5 uppercase">
+                        <UserIcon className="w-3 h-3 text-[#06b6d4]" />
+                        {detail.assigned_to_username || "UNASSIGNED"}
                       </span>
                     </div>
-                    <div>
-                      <span className="text-muted-foreground block mb-1">Source / IP</span>
-                      <span className="font-mono text-primary">
-                        {detail.source_ip || detail.source || "System Alert"}
+
+                    <div className="flex flex-col bg-[#050505] border border-zinc-900 p-4">
+                      <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1">Vector Origin Src</span>
+                      <span className="text-xs text-orange-500 font-mono tracking-wider">
+                        {detail.source_ip || detail.source || "SYSTEM_DAEMON"}
                       </span>
                     </div>
                   </div>
 
-                  <Separator />
-                  
-                  <div>
-                    <h4 className="font-semibold text-foreground mb-2">Description & Context</h4>
-                    <p className="text-sm text-foreground leading-relaxed bg-muted/20 p-4 rounded-lg border border-border/50">
-                      {detail.description || "Active security incident flagged by SIEM detection rules."}
+                  {/* CONTEXT BLOCK */}
+                  <div className="flex flex-col">
+                    <span className="text-[9px] text-zinc-500 tracking-[0.2em] uppercase mb-2 border-b border-zinc-900 pb-2">
+                       Incident Context & Synopsis
+                    </span>
+                    <p className="text-[13px] leading-[1.65] font-light text-zinc-400 mt-2 bg-[#050505] p-5 border border-zinc-900 whitespace-pre-wrap shadow-[inset_0_0_20px_rgba(0,0,0,0.8)]">
+                      {detail.description || "[ Active security incident flagged by SIEM detection rules. No expanded telemetry notes bound. ]"}
                     </p>
                   </div>
 
-                  <Separator />
-
-                  <div className="flex flex-wrap justify-end gap-2 pt-4">
-                    {["new"].includes(detail.status.toLowerCase()) && (
-                      <Button 
-                        variant="outline" 
-                        onClick={() => updateStatus({ id: detail.id, action: "acknowledge" })}
-                        disabled={updating}
-                      >
-                        Acknowledge
-                      </Button>
-                    )}
-                    {["new", "acknowledged", "investigating"].includes(detail.status.toLowerCase()) && (
-                      <Button 
-                        variant="destructive" 
-                        onClick={() => updateStatus({ id: detail.id, action: "escalate" })}
-                        disabled={updating}
-                      >
-                        Escalate
-                      </Button>
-                    )}
-                    {["new", "acknowledged", "investigating", "escalated"].includes(detail.status.toLowerCase()) && (
-                      <Button 
-                        variant="default" 
-                        onClick={() => updateStatus({ id: detail.id, action: "resolve" })}
-                        disabled={updating}
-                      >
-                        Resolve
-                      </Button>
-                    )}
-                    {["new", "acknowledged", "investigating", "escalated", "resolved"].includes(detail.status.toLowerCase()) && (
-                      <Button 
-                        variant="secondary" 
-                        onClick={() => updateStatus({ id: detail.id, action: "close" })}
-                        disabled={updating}
-                      >
-                        Close
-                      </Button>
-                    )}
+                  {/* BRUTALIST STATUS ACTIONS TRIGGER BAR */}
+                  <div className="flex flex-col mt-4 border-t border-zinc-900 pt-6">
+                    <span className="text-[9px] text-zinc-600 tracking-[0.2em] block mb-4 uppercase">
+                       // Lifecycle State Transitions
+                    </span>
+                    
+                    <div className="flex flex-wrap items-center gap-3">
+                      {["new"].includes(detail.status.toLowerCase()) && (
+                        <button 
+                          onClick={() => updateStatus({ id: detail.id, action: "acknowledge" })}
+                          disabled={updating}
+                          className="text-[10px] tracking-widest uppercase border border-zinc-800 bg-[#050505] px-4 py-2 hover:bg-white hover:text-black transition-colors disabled:opacity-30"
+                        >
+                          [ ACKNOWLEDGE ]
+                        </button>
+                      )}
+                      {["new", "acknowledged", "investigating"].includes(detail.status.toLowerCase()) && (
+                        <button 
+                          onClick={() => updateStatus({ id: detail.id, action: "escalate" })}
+                          disabled={updating}
+                          className="text-[10px] tracking-widest uppercase border border-[#d83535]/30 text-[#d83535] bg-[#d83535]/10 px-4 py-2 hover:bg-[#d83535] hover:text-white transition-colors disabled:opacity-30"
+                        >
+                          [ ESCALATE SEVERITY ]
+                        </button>
+                      )}
+                      {["new", "acknowledged", "investigating", "escalated"].includes(detail.status.toLowerCase()) && (
+                        <button 
+                          onClick={() => updateStatus({ id: detail.id, action: "resolve" })}
+                          disabled={updating}
+                          className="text-[10px] tracking-widest uppercase border border-green-500/30 text-green-500 bg-green-500/10 px-4 py-2 hover:bg-green-500 hover:text-black transition-colors disabled:opacity-30"
+                        >
+                          [ MARK RESOLVED ]
+                        </button>
+                      )}
+                      {["new", "acknowledged", "investigating", "escalated", "resolved"].includes(detail.status.toLowerCase()) && (
+                        <button 
+                          onClick={() => updateStatus({ id: detail.id, action: "close" })}
+                          disabled={updating}
+                          className="text-[10px] tracking-widest uppercase border border-zinc-800 bg-zinc-900 px-4 py-2 hover:bg-zinc-800 text-zinc-300 transition-colors disabled:opacity-30"
+                        >
+                          [ CLOSE CASE ]
+                        </button>
+                      )}
+                    </div>
                   </div>
+
                 </div>
               )}
 
+              {/* TIMELINE TAB */}
               {activeTab === "timeline" && (
-                <div className="space-y-6">
+                <div className="p-6 md:p-8 flex flex-col">
+                  <span className="text-[9px] text-zinc-600 tracking-[0.2em] block mb-6 uppercase">
+                     // Case Lifecycle Audit Trail
+                  </span>
                   {detail.history && detail.history.length > 0 ? (
-                    <div className="relative border-l border-border/50 ml-4 space-y-6 py-2">
+                    <div className="relative border-l border-zinc-800 ml-[5px] pl-6 space-y-10 py-2">
                       {detail.history.map((h) => (
-                        <div key={h.id} className="relative pl-6">
-                          <div className="absolute -left-[5px] top-1 rounded-full border-2 border-background p-1 bg-primary"></div>
-                          <div className="text-sm">
-                            <span className="font-semibold text-foreground">{h.actor_username || "System"}</span> {h.action}
-                            <div className="text-xs text-muted-foreground mt-1">
-                              {format(parseISO(h.created_at), "MMM dd, yyyy HH:mm:ss")}
+                        <div key={h.id} className="relative flex flex-col gap-1.5">
+                          <div className="absolute -left-[29px] top-[2px] w-[9px] h-[9px] bg-black border-2 border-[#06b6d4]" />
+                          <span className="text-[10px] tracking-wider text-zinc-500">
+                            {format(parseISO(h.created_at), "yyyy.MM.dd // HH:mm:ss")}
+                          </span>
+                          <span className="text-sm font-semibold tracking-wide text-[#f4f4f5] uppercase">
+                            <span className="text-[#06b6d4] mr-2">[{h.actor_username || "SYSTEM"}]</span> 
+                            {h.action}
+                          </span>
+                          {h.details && (
+                            <div className="mt-1 text-xs bg-[#050505] border border-zinc-900 p-3 text-zinc-400 font-light">
+                              {h.details}
                             </div>
-                            {h.details && <p className="mt-2 text-muted-foreground bg-muted/10 p-2 rounded">{h.details}</p>}
-                          </div>
+                          )}
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-muted-foreground text-center py-8">No history recorded.</p>
+                    <div className="text-center py-16 opacity-30">
+                      <span className="text-[10px] tracking-[0.3em] uppercase">// 0 AUDIT NODES RECORDED</span>
+                    </div>
                   )}
                 </div>
               )}
 
+              {/* COMMENTS TAB */}
               {activeTab === "comments" && (
-                <div className="space-y-6">
+                <div className="p-6 md:p-8 flex flex-col gap-6">
+                  <span className="text-[9px] text-zinc-600 tracking-[0.2em] block uppercase">
+                     // Incident Comm Buffer
+                  </span>
+                  
                   {detail.comments && detail.comments.length > 0 ? (
-                    <div className="space-y-4">
+                    <div className="flex flex-col gap-4">
                       {detail.comments.map((c) => (
-                        <div key={c.id} className="bg-muted/10 border border-border/50 p-4 rounded-lg">
-                          <div className="flex justify-between items-start mb-2">
-                            <span className="font-semibold text-sm text-foreground">{c.author_username}</span>
-                            <span className="text-xs text-muted-foreground">{format(parseISO(c.created_at), "MMM dd, HH:mm")}</span>
+                        <div key={c.id} className="bg-[#050505] border border-zinc-900 p-5 flex flex-col gap-2">
+                          <div className="flex justify-between items-center border-b border-zinc-900 pb-2">
+                            <span className="font-semibold text-xs text-[#06b6d4] uppercase tracking-wider">{c.author_username}</span>
+                            <span className="text-[10px] text-zinc-600">{format(parseISO(c.created_at), "yyyy.MM.dd // HH:mm")}</span>
                           </div>
-                          <p className="text-sm text-muted-foreground">{c.content}</p>
+                          <p className="text-xs text-zinc-300 font-light leading-relaxed pt-1">{c.content}</p>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-muted-foreground text-center py-8">No comments yet.</p>
+                    <div className="text-center py-16 opacity-30">
+                      <span className="text-[10px] tracking-[0.3em] uppercase">// 0 ANNOTATIONS LOGGED</span>
+                    </div>
                   )}
                 </div>
               )}
+
             </div>
           ) : null}
         </div>
+
       </SheetContent>
     </Sheet>
   );

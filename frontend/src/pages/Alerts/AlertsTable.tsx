@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { format } from "date-fns";
-import { ArrowUpDown, AlertCircle } from "lucide-react";
+import { ArrowUpDown } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 interface AlertsTableProps {
@@ -10,28 +10,41 @@ interface AlertsTableProps {
 type SortField = "created_at" | "severity" | "status" | "updated_at";
 type SortOrder = "asc" | "desc";
 
+/* =======================================================
+   BRUTALIST BADGES (Direct match from AlertDetails)
+   ======================================================= */
 function SeverityBadge({ severity }: { severity: string }) {
   const map: Record<string, string> = {
-    critical: "bg-destructive text-destructive-foreground ring-destructive",
-    high: "bg-warning text-warning-foreground ring-warning",
-    medium: "bg-info text-info-foreground ring-info",
-    low: "bg-success text-success-foreground ring-success",
+    critical: "bg-[#d83535]/10 text-[#d83535] border-[#d83535]/30",
+    high: "bg-orange-500/10 text-orange-500 border-orange-500/30",
+    medium: "bg-yellow-500/10 text-yellow-500 border-yellow-500/30",
+    low: "bg-[#06b6d4]/10 text-[#06b6d4] border-[#06b6d4]/30",
   };
   return (
-    <span className={`px-2 py-1 text-[10px] uppercase font-bold tracking-wider rounded-md ring-1 ring-inset ${map[severity?.toLowerCase()] || "bg-muted text-muted-foreground ring-border"}`}>
-      {severity}
+    <span className={`px-2 py-0.5 text-[9px] uppercase tracking-[0.1em] border ${map[severity?.toLowerCase()] || "bg-zinc-900/50 text-zinc-400 border-zinc-800"}`}>
+      {severity || "UNKNOWN"}
     </span>
   );
 }
 
 function StatusBadge({ status }: { status: string }) {
+  const map: Record<string, string> = {
+    new: "text-blue-400 border-blue-400/30 bg-blue-400/5",
+    acknowledged: "text-purple-400 border-purple-400/30 bg-purple-400/5",
+    investigating: "text-yellow-400 border-yellow-400/30 bg-yellow-400/5",
+    resolved: "text-green-400 border-green-400/30 bg-green-400/5",
+    closed: "text-zinc-500 border-zinc-800 bg-zinc-900/20",
+  };
   return (
-    <span className="px-2 py-1 text-[10px] uppercase font-bold tracking-wider rounded-md bg-muted text-muted-foreground ring-1 ring-inset ring-border">
-      {status}
+    <span className={`px-2 py-0.5 text-[9px] uppercase tracking-[0.1em] border ${map[status?.toLowerCase()] || map.closed}`}>
+      {status || "UNKNOWN"}
     </span>
   );
 }
 
+/* =======================================================
+   MAIN COMPONENT
+   ======================================================= */
 export function AlertsTable({ alerts }: AlertsTableProps) {
   const navigate = useNavigate();
   const [sortField, setSortField] = useState<SortField>("created_at");
@@ -69,76 +82,110 @@ export function AlertsTable({ alerts }: AlertsTableProps) {
     });
   }, [alerts, sortField, sortOrder]);
 
+  // Terminal Empty State
   if (alerts.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-12 text-muted-foreground bg-card border border-border/50 rounded-xl shadow-sm">
-        <AlertCircle className="h-10 w-10 mb-4 opacity-50" />
-        <p className="text-sm font-medium">No alerts found matching your criteria.</p>
+      <div className="w-full flex flex-col items-center justify-center p-16 bg-[#030303] border border-dashed border-zinc-800 font-['DM_Mono',monospace]">
+        <div className="w-12 h-[1px] bg-zinc-800 mb-6" />
+        <span className="text-[11px] text-zinc-600 tracking-[0.3em] uppercase">
+          // 0 RECORDS MATCH SPECIFIED MATRIX //
+        </span>
+        <div className="w-12 h-[1px] bg-zinc-800 mt-6" />
       </div>
     );
   }
 
   const SortIcon = ({ field }: { field: SortField }) => (
     <ArrowUpDown 
-      className={`ml-1 h-3 w-3 inline-block transition-colors ${sortField === field ? "text-primary" : "text-muted-foreground group-hover:text-foreground"}`} 
+      className={`ml-1.5 h-[10px] w-[10px] inline-block transition-colors ${
+        sortField === field ? "text-[#06b6d4]" : "text-zinc-700 group-hover:text-zinc-300"
+      }`} 
     />
   );
 
   return (
-    <div className="rounded-xl border border-border/50 bg-card shadow-sm overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="text-xs text-muted-foreground uppercase bg-muted/30 sticky top-0 backdrop-blur-sm">
+    <div className="w-full bg-[#000] border-t border-b border-zinc-900 font-['DM_Mono',monospace] overflow-hidden">
+      <div className="overflow-x-auto custom-scrollbar">
+        <table className="w-full text-left border-collapse">
+          
+          <thead className="bg-[#030303]">
             <tr>
-              <th className="px-4 py-3 font-medium whitespace-nowrap">ID</th>
+              <th className="px-5 py-4 border-b border-zinc-900 text-[9px] text-zinc-500 uppercase tracking-[0.2em] font-normal whitespace-nowrap">
+                ID Hash
+              </th>
               <th 
-                className="px-4 py-3 font-medium whitespace-nowrap cursor-pointer group hover:bg-muted/50 transition-colors"
+                className="px-5 py-4 border-b border-zinc-900 text-[9px] text-zinc-500 uppercase tracking-[0.2em] font-normal whitespace-nowrap cursor-pointer group hover:bg-[#080808] transition-colors"
                 onClick={() => handleSort("severity")}
               >
                 Severity <SortIcon field="severity" />
               </th>
-              <th className="px-4 py-3 font-medium whitespace-nowrap">Title</th>
-              <th className="px-4 py-3 font-medium whitespace-nowrap">Source IP</th>
-              <th className="px-4 py-3 font-medium whitespace-nowrap">Dest IP</th>
-              <th 
-                className="px-4 py-3 font-medium whitespace-nowrap cursor-pointer group hover:bg-muted/50 transition-colors"
-                onClick={() => handleSort("status")}
-              >
-                Status <SortIcon field="status" />
+              <th className="px-5 py-4 border-b border-zinc-900 text-[9px] text-zinc-500 uppercase tracking-[0.2em] font-normal whitespace-nowrap">
+                Telemetry Log
+              </th>
+              <th className="px-5 py-4 border-b border-zinc-900 text-[9px] text-zinc-500 uppercase tracking-[0.2em] font-normal whitespace-nowrap">
+                Source IP
+              </th>
+              <th className="px-5 py-4 border-b border-zinc-900 text-[9px] text-zinc-500 uppercase tracking-[0.2em] font-normal whitespace-nowrap">
+                Target IP
               </th>
               <th 
-                className="px-4 py-3 font-medium whitespace-nowrap cursor-pointer group hover:bg-muted/50 transition-colors"
+                className="px-5 py-4 border-b border-zinc-900 text-[9px] text-zinc-500 uppercase tracking-[0.2em] font-normal whitespace-nowrap cursor-pointer group hover:bg-[#080808] transition-colors"
+                onClick={() => handleSort("status")}
+              >
+                Condition <SortIcon field="status" />
+              </th>
+              <th 
+                className="px-5 py-4 border-b border-zinc-900 text-[9px] text-zinc-500 uppercase tracking-[0.2em] font-normal whitespace-nowrap cursor-pointer group hover:bg-[#080808] transition-colors"
                 onClick={() => handleSort("created_at")}
               >
-                Created At <SortIcon field="created_at" />
+                Ingest Timestamp <SortIcon field="created_at" />
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/50">
+
+          <tbody className="divide-y divide-zinc-900/50">
             {sortedAlerts.map((alert) => (
               <tr 
                 key={alert.id} 
-                className="hover:bg-muted/20 transition-colors cursor-pointer group"
+                className="hover:bg-[#050505] transition-colors cursor-pointer group"
                 onClick={() => navigate(`/dashboard/alerts/${alert.id}`)}
               >
-                <td className="px-4 py-3 text-muted-foreground">#{alert.id}</td>
-                <td className="px-4 py-3">
+                {/* ID - Cyan highlight on row hover */}
+                <td className="px-5 py-4 text-xs text-zinc-500 group-hover:text-[#06b6d4] transition-colors whitespace-nowrap">
+                  #{alert.id}
+                </td>
+                
+                {/* Severity */}
+                <td className="px-5 py-4 whitespace-nowrap">
                   <SeverityBadge severity={alert.severity} />
                 </td>
-                <td className="px-4 py-3 font-medium text-foreground group-hover:text-primary transition-colors max-w-[200px] truncate" title={alert.title}>
+                
+                {/* Title - Bright white on hover */}
+                <td className="px-5 py-4 text-[13px] text-[#a1a1aa] group-hover:text-[#f4f4f5] transition-colors max-w-[300px] truncate" title={alert.title}>
                   {alert.title}
                 </td>
-                <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{alert.source_ip || "-"}</td>
-                <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{alert.destination_ip || "-"}</td>
-                <td className="px-4 py-3">
+                
+                {/* IPs - Terminal grey */}
+                <td className="px-5 py-4 text-xs text-zinc-500 whitespace-nowrap">
+                  {alert.source_ip || "NULL_ADDR"}
+                </td>
+                <td className="px-5 py-4 text-xs text-zinc-500 whitespace-nowrap">
+                  {alert.destination_ip || "NULL_ADDR"}
+                </td>
+                
+                {/* Status */}
+                <td className="px-5 py-4 whitespace-nowrap">
                   <StatusBadge status={alert.status} />
                 </td>
-                <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
-                  {format(new Date(alert.created_at), "MMM d, HH:mm:ss")}
+                
+                {/* Date - Styled exact like other views (YYYY.MM.DD) */}
+                <td className="px-5 py-4 text-[11px] text-zinc-600 tracking-widest whitespace-nowrap group-hover:text-zinc-400 transition-colors">
+                  {format(new Date(alert.created_at), "yyyy.MM.dd // HH:mm:ss")}
                 </td>
               </tr>
             ))}
           </tbody>
+
         </table>
       </div>
     </div>

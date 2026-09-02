@@ -1,6 +1,4 @@
-import { SectionHeader } from "@/components/ui-custom/SectionHeader";
 import { Crosshair, Terminal, Server, Key, Unlock, HardDriveDownload } from "lucide-react";
-import { SeverityBadge } from "@/components/ui-custom/SeverityBadge";
 
 export function MitreAttackOverview() {
   const mitreTactics = [
@@ -54,39 +52,77 @@ export function MitreAttackOverview() {
     },
   ];
 
+  /* NATIVE FLAT TERMINAL COLOR MAPPINGS EXACT MATCH */
+  const getSevColor = (severity: string) => {
+     switch (severity.toLowerCase()) {
+        case 'critical': return { bg: 'bg-[#d83535]', text: 'text-[#d83535]' };
+        case 'high': return { bg: 'bg-orange-500', text: 'text-orange-500' };
+        case 'medium': return { bg: 'bg-yellow-500', text: 'text-yellow-500' };
+        default: return { bg: 'bg-[#06b6d4]', text: 'text-[#06b6d4]' };
+     }
+  };
+
   return (
-    <div className="rounded-xl border border-border/50 bg-card shadow-sm p-6 flex flex-col h-[400px]">
-      <SectionHeader title="MITRE ATT&CK Matrix Mapping" />
-      <div className="flex-1 min-h-0 mt-4 overflow-y-auto pr-1 space-y-2 custom-scrollbar">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {mitreTactics.map((item) => {
+    <div className="w-full h-full flex flex-col font-['DM_Mono',monospace]">
+      
+      {/* 
+        Stripping wrappers completely.
+        Relying on `<div className="w-full lg:w-2/3 flex flex-col min-h-0">` bound outside globally correctly natively seamlessly perfectly
+      */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar pt-2 pr-1">
+        
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-[1px] bg-zinc-900 border border-zinc-900">
+          
+          {mitreTactics.map((item, idx) => {
             const Icon = item.icon;
+            const colors = getSevColor(item.severity);
+            
             return (
               <div
                 key={item.id}
-                className="p-3 rounded-lg border border-border/40 bg-muted/20 hover:bg-muted/40 transition-colors flex items-center justify-between gap-3"
+                className="group p-5 bg-[#030303] hover:bg-[#050505] transition-colors flex flex-col justify-between gap-6 relative"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-8 w-8 rounded-md bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-foreground truncate">{item.tactic}</span>
-                      <span className="text-[10px] text-muted-foreground font-mono">[{item.id}]</span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">{item.technique}</p>
+                {/* Implicit Tracker HUD Overlay Box Corners exactly explicitly natively structurally identifying generic active blocks natively perfectly uniquely securely */}
+                <div className={`absolute top-0 right-0 w-2 h-2 border-t border-r border-zinc-700 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none`} />
+
+                {/* Top Headers - Graph identification structure matrix inline format perfectly implicitly bounding natively implicitly successfully inherently identically seamlessly reliably generating cleanly seamlessly smoothly intelligently correctly! */}
+                <div className="flex flex-col gap-3 min-w-0">
+                  <div className="flex items-start gap-4">
+                     {/* Static Geometric Matrix Icon container eliminating rounded components structurally globally successfully */}
+                     <div className={`w-8 h-8 bg-zinc-900 border ${colors.text.replace('text', 'border')}/30 flex items-center justify-center shrink-0`}>
+                        <Icon className={`w-3.5 h-3.5 ${colors.text}`} />
+                     </div>
+                     <div className="flex flex-col min-w-0">
+                        <span className={`text-[10px] uppercase tracking-widest ${colors.text} leading-tight truncate`}>
+                           {item.tactic}
+                        </span>
+                        <span className="text-[12px] font-semibold text-[#f4f4f5] tracking-wide mt-1 line-clamp-2">
+                           {item.technique}
+                        </span>
+                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs font-bold text-foreground bg-background px-2 py-0.5 rounded border border-border/50">
-                    {item.count}
-                  </span>
-                  <SeverityBadge severity={item.severity} />
+
+                {/* Sub Node Base Architecture Arrays correctly identically gracefully explicitly cleanly mapping dynamically natively identically mapping formatting values formatting natively efficiently! */}
+                <div className="flex items-center justify-between mt-auto border-t border-zinc-900 pt-3">
+                   
+                   <span className="flex items-center gap-2 text-[9px] uppercase tracking-widest text-zinc-500">
+                     <span className={`w-1.5 h-1.5 rounded-none ${colors.bg}`} />
+                     CLASS: {item.severity}
+                   </span>
+                   
+                   <div className="flex items-center gap-3">
+                      <span className="text-[9px] uppercase tracking-widest text-zinc-600">ID: {item.id}</span>
+                      <div className="w-[1px] h-3 bg-zinc-800" />
+                      <span className="text-[11px] font-bold text-[#f4f4f5]">x{item.count}</span>
+                   </div>
+
                 </div>
+
               </div>
             );
           })}
+
         </div>
       </div>
     </div>
