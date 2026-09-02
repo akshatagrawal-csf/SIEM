@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "@studio-freight/lenis";
@@ -650,9 +651,9 @@ export function LandingPage() {
         ref={navbarRef}
         className="fixed top-8 md:top-12 right-6 md:right-[4vw] z-[110] opacity-0 translate-y-[-10px] hidden md:flex gap-4 md:gap-8 items-center pt-2 pointer-events-auto"
       >
-        <button className="font-['DM_Mono',monospace] text-xs md:text-sm tracking-widest text-[#f4f4f5] hover:text-[#a1a1aa] transition-colors border border-zinc-800 px-6 py-2 md:py-2.5 rounded-full bg-black hover:bg-zinc-900 uppercase hidden sm:block">
-          Join Us
-        </button>
+        <Link to="/login" className="font-['DM_Mono',monospace] text-xs md:text-sm tracking-widest text-[#f4f4f5] hover:text-[#a1a1aa] transition-colors border border-zinc-800 px-6 py-2 md:py-2.5 rounded-full bg-black hover:bg-zinc-900 uppercase hidden sm:block">
+          Sign In
+        </Link>
         <button
           onClick={() => setIsMenuOpen(!isMenuOpen)}
           className="group relative flex items-center justify-between w-[100px] md:w-[130px] bg-black border border-zinc-800 rounded-full p-1 pl-4 md:pl-5 cursor-pointer hover:border-zinc-600 transition-colors"
