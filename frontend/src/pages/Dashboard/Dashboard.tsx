@@ -68,8 +68,11 @@ export function Dashboard() {
          {/* Logo */}
          <div className="mb-14 px-2">
             <h1 className="font-['AeroSemibold'] text-3xl text-[#f4f4f5] tracking-tight m-0 select-none">
-              SENT<span className="lowercase inline-block">ri</span>X
-            </h1>
+         SENT<span className="lowercase inline-block">ri</span>X
+        </h1>
+          <p className="text-[10px] text-zinc-500 tracking-[0.25em] uppercase mt-2">
+  Security Operations Center
+            </p>
          </div>
 
          {/* Nav Links */}
