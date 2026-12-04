@@ -32,8 +32,14 @@ target_metadata = Base.metadata
 # my_important_option = config.get_main_option("my_important_option")
 # ... etc.
 
-from app.database import DATABASE_URL
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+# Database URL configuration:
+# 1. Use DATABASE_URL or ALEMBIC_DATABASE_URL from environment if explicitly provided (e.g., CI/CD or test harness)
+# 2. Otherwise default to DATABASE_URL configured in app.database
+target_url = os.environ.get("ALEMBIC_DATABASE_URL") or os.environ.get("DATABASE_URL")
+if not target_url:
+    from app.database import DATABASE_URL
+    target_url = DATABASE_URL
+config.set_main_option("sqlalchemy.url", target_url)
 
 
 def run_migrations_offline() -> None:

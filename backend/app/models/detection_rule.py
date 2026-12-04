@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, Integer, String, Text, DateTime, Boolean, ForeignKey, Index, JSON
+    Column, Integer, String, Text, DateTime, Boolean, ForeignKey, Index, JSON, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
@@ -11,7 +11,9 @@ class DetectionRule(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     org_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
-    name = Column(String(255), nullable=False, unique=True, index=True)
+    # Note: Global uniqueness is removed from `name` to support multi-tenancy.
+    # Uniqueness is scoped per organization via composite UniqueConstraint in __table_args__.
+    name = Column(String(255), nullable=False, index=True)
     description = Column(Text, nullable=True)
     enabled = Column(Boolean, default=True, nullable=False, index=True)
     severity = Column(String(20), nullable=False, index=True) # Critical, High, Medium, Low, Informational
@@ -33,6 +35,10 @@ class DetectionRule(Base):
     __table_args__ = (
         Index("ix_detection_rules_enabled_severity", "enabled", "severity"),
         Index("ix_detection_rules_category_enabled", "category", "enabled"),
+        # Multi-tenant composite uniqueness: guarantees that rule names are unique
+        # within any given organization, while allowing different organizations to create
+        # detection rules with identical standard names (e.g., 'Brute Force Detection').
+        UniqueConstraint("org_id", "name", name="uq_detection_rules_org_id_name"),
     )
 
     def __repr__(self):

@@ -7,7 +7,7 @@ from datetime import datetime
 from app.database import get_db
 from app.auth import get_current_user, require_role
 from app.models.alert import Alert, AlertComment, AlertHistory
-from app.models import User
+from app.models import User, OrganizationMembership
 from app.schemas.alert import (
     AlertCreate, AlertUpdate, AlertAssign, AlertResponse,
     AlertDetailResponse, AlertListResponse, AlertStatsResponse,
@@ -223,10 +223,18 @@ async def assign_alert_endpoint(
     alert = await get_alert(db, alert_id, current_user["org_id"])
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
-        
-    user = await db.scalar(select(User).where(User.id == data.user_id))
+
+    # Enforce tenant isolation: target assignee must belong to the caller's organization
+    user = await db.scalar(
+        select(User)
+        .join(OrganizationMembership, User.id == OrganizationMembership.user_id)
+        .where(
+            User.id == data.user_id,
+            OrganizationMembership.org_id == current_user["org_id"],
+        )
+    )
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status_code=404, detail="User not found in organization")
         
     await assign_alert(db, alert, data.user_id, current_user["user_id"])
     await db.commit()

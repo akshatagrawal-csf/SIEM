@@ -11,6 +11,7 @@ Evaluates security event logs against defined threat rules:
   RULE-007: Repeated Authentication Failure Threshold
 """
 from typing import List, Dict, Any
+from app.services.threat_intel import MALICIOUS_PORTS, HIGH_RISK_COUNTRIES
 
 RULES = [
     {
@@ -18,47 +19,58 @@ RULES = [
         "name": "Brute Force Detection",
         "description": "Triggered when 5 or more failed login attempts are recorded for an account.",
         "severity": "High",
+        "mitre_tactic": "Credential Access",
+        "mitre_technique": "T1110",
     },
     {
         "rule_id": "RULE-002",
         "name": "Port Scan Detection",
         "description": "Triggered when an IP connects to unusual port ranges or scans multiple targets.",
         "severity": "Medium",
+        "mitre_tactic": "Reconnaissance",
+        "mitre_technique": "T1046",
     },
     {
         "rule_id": "RULE-003",
         "name": "Data Exfiltration Detection",
         "description": "Triggered when outbound data transfer exceeds 500MB in a single session.",
         "severity": "Critical",
+        "mitre_tactic": "Exfiltration",
+        "mitre_technique": "T1048",
     },
     {
         "rule_id": "RULE-004",
         "name": "Suspicious Login Location / Time",
         "description": "Triggered when login occurs from high-risk countries or outside standard business hours.",
         "severity": "High",
+        "mitre_tactic": "Initial Access",
+        "mitre_technique": "T1078",
     },
     {
         "rule_id": "RULE-005",
         "name": "Privilege Escalation Attempt",
         "description": "Triggered when non-admin user attempts privilege modification or admin resource access.",
         "severity": "Critical",
+        "mitre_tactic": "Privilege Escalation",
+        "mitre_technique": "T1548",
     },
     {
         "rule_id": "RULE-006",
         "name": "Malware C2 Communication",
         "description": "Triggered when network connections target known malicious ports (4444, 5555, 6666, 8443).",
         "severity": "Critical",
+        "mitre_tactic": "Command and Control",
+        "mitre_technique": "T1071",
     },
     {
         "rule_id": "RULE-007",
         "name": "Repeated Authentication Failure",
         "description": "Triggered when an IP accumulates 10 or more auth failures across multiple usernames.",
         "severity": "High",
+        "mitre_tactic": "Credential Access",
+        "mitre_technique": "T1110",
     },
 ]
-
-MALICIOUS_PORTS = {4444, 5555, 6666, 8443, 9090}
-HIGH_RISK_COUNTRIES = {"CN", "RU", "IR", "KP", "RO"}
 
 
 def evaluate_event(event_dict: dict) -> List[dict]:

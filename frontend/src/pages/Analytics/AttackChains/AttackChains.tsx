@@ -15,6 +15,7 @@ export function AttackChains() {
   const [status, setStatus] = useState("");
 
   const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
 
   const { data, isLoading, isError, refetch } = useAttackChains({
@@ -30,7 +31,7 @@ export function AttackChains() {
     { name: "Alerts", path: "/dashboard/alerts", active: false },
     { name: "Detection Rules", path: "/dashboard/rules", active: false },
     { name: "Rule Analytics", path: "/dashboard/analytics", active: false },
-    { name: "Attack Chains", path: "/dashboard/chains", active: true }, // Marked Active
+    { name: "Attack Chains", path: "/dashboard/analytics/attack-chains", active: true }, // Marked Active
     { name: "Threat Hunting", path: "/dashboard/hunting", active: false },
     { name: "Incidents", path: "/dashboard/incidents", active: false },
     { name: "Settings", path: "/dashboard/settings", active: false },
@@ -96,7 +97,7 @@ export function AttackChains() {
          </nav>
          <div className="mt-auto flex flex-col pt-8">
             <span className="text-[12px] text-zinc-500 mb-6 leading-[1.6] px-4 break-all underline underline-offset-4 decoration-zinc-800">
-              OPERATOR.SYSTEM<br/>CONNECTED
+              {user?.username || "Authenticated User"}
             </span>
             <button onClick={handleLogout} className="w-full bg-[#111] border border-[#d83535]/30 text-[#d83535] hover:bg-[#d83535]/10 font-semibold text-[11px] uppercase tracking-widest py-3 rounded-[2px] transition-colors">
               [ ABORT SESSION ]

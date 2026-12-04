@@ -171,6 +171,82 @@ async def test_rule_creation_org_id_override_protection(admin_auth_client: Async
         assert db_rule.org_id == org_a.id  # Forced to Org A!
 
 
+@pytest.mark.asyncio
+async def test_detection_rule_same_name_allowed_across_different_orgs(
+    admin_auth_client: AsyncClient, admin_b_client: AsyncClient, org_a, org_b
+):
+    """
+    Multi-tenant schema validation:
+    Verifies that separate organizations can both create detection rules with the identical name
+    without database unique constraint violations, because uniqueness is scoped to (org_id, name).
+    """
+    common_name = "Perimeter Port Scan Alert"
+    payload_a = {
+        "name": common_name,
+        "description": "Org A port scan rule",
+        "severity": "Medium",
+        "category": "Network",
+        "enabled": True,
+        "conditions": {"field": "port", "operator": "==", "value": 22}
+    }
+    payload_b = {
+        "name": common_name,
+        "description": "Org B port scan rule",
+        "severity": "High",
+        "category": "Network",
+        "enabled": True,
+        "conditions": {"field": "port", "operator": "==", "value": 80}
+    }
+
+    # Org A creates the rule
+    resp_a = await admin_auth_client.post("/api/rules", json=payload_a)
+    assert resp_a.status_code == 201, f"Failed for Org A: {resp_a.text}"
+    rule_a_id = resp_a.json()["id"]
+
+    # Org B creates rule with the exact same name -> must succeed (201 Created)
+    resp_b = await admin_b_client.post("/api/rules", json=payload_b)
+    assert resp_b.status_code == 201, f"Failed for Org B: {resp_b.text}"
+    rule_b_id = resp_b.json()["id"]
+
+    assert rule_a_id != rule_b_id
+
+    # Verify each tenant sees their own rule when querying by ID
+    get_a = await admin_auth_client.get(f"/api/rules/{rule_a_id}")
+    assert get_a.status_code == 200
+    assert get_a.json()["description"] == "Org A port scan rule"
+
+    get_b = await admin_b_client.get(f"/api/rules/{rule_b_id}")
+    assert get_b.status_code == 200
+    assert get_b.json()["description"] == "Org B port scan rule"
+
+
+@pytest.mark.asyncio
+async def test_detection_rule_duplicate_name_within_same_org_rejected(
+    admin_auth_client: AsyncClient, org_a
+):
+    """
+    Verifies that within the same organization, creating duplicate rule names is rejected
+    with 409 Conflict.
+    """
+    rule_payload = {
+        "name": "Org A Strict Single Rule",
+        "description": "Must not be duplicated within Org A",
+        "severity": "Low",
+        "category": "Auth",
+        "enabled": True,
+        "conditions": {"field": "failed_attempts", "operator": ">=", "value": 3}
+    }
+
+    # First creation should succeed
+    resp1 = await admin_auth_client.post("/api/rules", json=rule_payload)
+    assert resp1.status_code == 201
+
+    # Second creation with identical name in the same org must return 409 Conflict
+    resp2 = await admin_auth_client.post("/api/rules", json=rule_payload)
+    assert resp2.status_code == 409
+    assert "already exists" in resp2.json()["detail"]
+
+
 # ---------------------------------------------------------------------------
 # 3. Attack Chains Isolation Tests
 # ---------------------------------------------------------------------------
@@ -384,7 +460,10 @@ def test_websocket_positive_event_delivery(admin_a, org_a):
     token_a = create_access_token({"sub": admin_a.username, "user_id": admin_a.id, "org_id": org_a.id, "role": "admin"})
 
     with TestClient(fastapi_app) as client:
-        with client.websocket_connect(f"/ws/events?token={token_a}") as ws_a:
+        with client.websocket_connect(
+            "/ws/events",
+            headers={"Authorization": f"Bearer {token_a}"},
+        ) as ws_a:
             # Verify socket is registered under org_a.id
             assert len(connected_clients) == 1
             assert list(connected_clients.values())[0] == org_a.id
@@ -415,7 +494,10 @@ def test_websocket_connection_cleanup(admin_a, org_a):
     assert len(connected_clients) == 0
 
     with TestClient(fastapi_app) as client:
-        with client.websocket_connect(f"/ws/events?token={token_a}") as ws:
+        with client.websocket_connect(
+            "/ws/events",
+            headers={"Authorization": f"Bearer {token_a}"},
+        ) as ws:
             # Active connection: registry contains socket mapped to org_a.id
             assert len(connected_clients) == 1
             assert list(connected_clients.values())[0] == org_a.id

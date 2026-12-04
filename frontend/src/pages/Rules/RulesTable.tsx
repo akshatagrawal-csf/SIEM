@@ -9,6 +9,7 @@ interface RulesTableProps {
   onDelete: (rule: DetectionRule) => void;
   onToggleStatus: (rule: DetectionRule) => void;
   isTogglingId?: string | number | null;
+  canManageRules?: boolean;
 }
 
 function SeverityBadge({ severity }: { severity: string }) {
@@ -25,7 +26,7 @@ function SeverityBadge({ severity }: { severity: string }) {
   );
 }
 
-export function RulesTable({ rules, onEdit, onDelete, onToggleStatus, isTogglingId }: RulesTableProps) {
+export function RulesTable({ rules, onEdit, onDelete, onToggleStatus, isTogglingId, canManageRules = false }: RulesTableProps) {
   if (!rules || rules.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center p-12 bg-card rounded-xl border border-border/50 shadow-sm text-muted-foreground">
@@ -46,6 +47,7 @@ export function RulesTable({ rules, onEdit, onDelete, onToggleStatus, isToggling
             <tr>
               <th className="px-6 py-4 font-semibold tracking-wider">Rule Name</th>
               <th className="px-6 py-4 font-semibold tracking-wider">Category</th>
+              <th className="px-6 py-4 font-semibold tracking-wider">MITRE ATT&amp;CK</th>
               <th className="px-6 py-4 font-semibold tracking-wider">Severity</th>
               <th className="px-6 py-4 font-semibold tracking-wider">Priority</th>
               <th className="px-6 py-4 font-semibold tracking-wider">Status</th>
@@ -68,6 +70,15 @@ export function RulesTable({ rules, onEdit, onDelete, onToggleStatus, isToggling
                 <td className="px-6 py-4 text-muted-foreground">
                   {rule.category || "-"}
                 </td>
+                <td className="px-6 py-4 text-xs text-muted-foreground whitespace-nowrap">
+                  {rule.mitre_tactic || rule.mitre_technique ? (
+                    <span className="text-cyan-400">
+                      {rule.mitre_tactic || "—"} {rule.mitre_technique ? `(${rule.mitre_technique})` : ""}
+                    </span>
+                  ) : (
+                    "—"
+                  )}
+                </td>
                 <td className="px-6 py-4">
                   <SeverityBadge severity={rule.severity} />
                 </td>
@@ -84,36 +95,40 @@ export function RulesTable({ rules, onEdit, onDelete, onToggleStatus, isToggling
                   {format(new Date(rule.updated_at), "MMM d, HH:mm")}
                 </td>
                 <td className="px-6 py-4 text-right">
-                  <div className="flex items-center justify-end gap-2 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
-                      className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                      title={rule.enabled ? "Disable Rule" : "Enable Rule"}
-                      onClick={() => onToggleStatus(rule)}
-                      disabled={isTogglingId === rule.id}
-                    >
-                      {rule.enabled ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4 text-success" />}
-                    </Button>
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
-                      className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
-                      title="Edit Rule"
-                      onClick={() => onEdit(rule)}
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
-                      className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                      title="Delete Rule"
-                      onClick={() => onDelete(rule)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
+                  {canManageRules ? (
+                    <div className="flex items-center justify-end gap-2 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                        title={rule.enabled ? "Disable Rule" : "Enable Rule"}
+                        onClick={() => onToggleStatus(rule)}
+                        disabled={isTogglingId === rule.id}
+                      >
+                        {rule.enabled ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4 text-success" />}
+                      </Button>
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
+                        title="Edit Rule"
+                        onClick={() => onEdit(rule)}
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                        title="Delete Rule"
+                        onClick={() => onDelete(rule)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Read-only</span>
+                  )}
                 </td>
               </tr>
             ))}

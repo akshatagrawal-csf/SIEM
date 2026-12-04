@@ -170,9 +170,12 @@ async def test_login_multiple_memberships_returns_400(client, analyst_a, org_b):
 # ---------- WebSocket Authentication Tests ----------
 
 def test_websocket_authenticated_success(analyst_token):
-    """Connect to WebSocket with valid token using TestClient."""
+    """Connect to WebSocket with valid token via Authorization header using TestClient."""
     with TestClient(app) as test_client:
-        with test_client.websocket_connect(f"/ws/events?token={analyst_token}") as ws:
+        with test_client.websocket_connect(
+            "/ws/events",
+            headers={"Authorization": f"Bearer {analyst_token}"},
+        ) as ws:
             data = ws.receive_json()
             assert isinstance(data, dict)
 
@@ -183,3 +186,89 @@ def test_websocket_missing_token():
         with pytest.raises(Exception):
             with test_client.websocket_connect("/ws/events"):
                 pass
+
+
+@pytest.mark.asyncio
+async def test_auth_me_returns_authenticated_user_and_rejects_bad_tokens(
+    client, admin_a, admin_auth_headers, analyst_a, admin_b, admin_b_headers, org_a, org_b
+):
+    from datetime import timedelta
+    from app.auth import create_access_token
+
+    # Valid admin token returns DB record + org context
+    res = await client.get("/api/auth/me", headers=admin_auth_headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["id"] == admin_a.id
+    assert body["username"] == admin_a.username
+    assert body["role"] == "admin"
+    assert body["org_id"] == org_a.id
+    assert body["org_name"] == org_a.name
+    assert body["org_slug"] == org_a.slug
+
+    # Different user sees their own identity & org
+    res_b = await client.get("/api/auth/me", headers=admin_b_headers)
+    assert res_b.status_code == 200
+    assert res_b.json()["id"] == admin_b.id
+    assert res_b.json()["username"] == admin_b.username
+    assert res_b.json()["org_id"] == org_b.id
+
+    # Missing / invalid / expired tokens are rejected
+    assert (await client.get("/api/auth/me")).status_code in (401, 403)
+    assert (
+        await client.get("/api/auth/me", headers={"Authorization": "Bearer invalid.jwt.token"})
+    ).status_code == 401
+
+    expired_token = create_access_token(
+        data={
+            "sub": analyst_a.username,
+            "role": "analyst",
+            "user_id": analyst_a.id,
+            "org_id": org_a.id,
+        },
+        expires_delta=timedelta(minutes=-5),
+    )
+    assert (
+        await client.get("/api/auth/me", headers={"Authorization": f"Bearer {expired_token}"})
+    ).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_org_scoped_user_listing_and_alert_assignment(
+    client, admin_a, admin_auth_headers, analyst_a, analyst_a_token, admin_b
+):
+    analyst_headers = {"Authorization": f"Bearer {analyst_a_token}"}
+
+    # Org A user listing includes only Org A users (never Org B)
+    users_res = await client.get("/api/auth/users", headers=analyst_headers)
+    assert users_res.status_code == 200
+    org_a_usernames = {u["username"] for u in users_res.json()}
+    assert admin_a.username in org_a_usernames
+    assert analyst_a.username in org_a_usernames
+    assert admin_b.username not in org_a_usernames
+
+    # Create alert in Org A
+    create_res = await client.post(
+        "/api/alerts",
+        json={"title": "Phase 4B Assignment Test", "severity": "High", "priority": "P2"},
+        headers=admin_auth_headers,
+    )
+    assert create_res.status_code == 201
+    alert_id = create_res.json()["id"]
+
+    # Assign to same-org analyst succeeds
+    assign_ok = await client.post(
+        f"/api/alerts/{alert_id}/assign",
+        json={"user_id": analyst_a.id},
+        headers=admin_auth_headers,
+    )
+    assert assign_ok.status_code == 200
+    assert assign_ok.json()["assigned_to"] == analyst_a.id
+
+    # Cross-org assignment is rejected
+    assign_cross = await client.post(
+        f"/api/alerts/{alert_id}/assign",
+        json={"user_id": admin_b.id},
+        headers=admin_auth_headers,
+    )
+    assert assign_cross.status_code == 404

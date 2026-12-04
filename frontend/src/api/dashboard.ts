@@ -11,8 +11,9 @@ export const fetchEventStats = async () => {
 };
 
 export const fetchRuleStats = async () => {
-  const response = await api.get("/api/rules?limit=1");
-  return response.data; // Expected { items: [], total: number, ... }
+  // Backend /api/rules uses page & page_size pagination parameters
+  const response = await api.get("/api/rules?page=1&page_size=1");
+  return response.data; // { rules: [], total: number, ... }
 };
 
 export const fetchRiskScore = async () => {
@@ -20,14 +21,19 @@ export const fetchRiskScore = async () => {
     const response = await api.get("/api/risk-scores/summary");
     return response.data;
   } catch (error) {
-    // Graceful fallback if endpoint doesn't exist
-    return { avg_score: 0.0 };
+    // Graceful fallback matching RiskScoreSummaryResponse
+    return {
+      average_risk_score: 0.0,
+      max_risk_score: 0.0,
+      high_risk_count: 0,
+      total_scored_events: 0,
+    };
   }
 };
 
 export const fetchRecentAlerts = async (limit = 5) => {
-  const response = await api.get(`/api/alerts?limit=${limit}`);
-  return response.data; // Expected { items: [], total: number }
+  const response = await api.get(`/api/alerts?page=1&page_size=${limit}`);
+  return response.data; // { alerts: [], total: number, ... }
 };
 
 export const fetchLiveEvents = async (limit = 10) => {

@@ -20,6 +20,8 @@ const ruleSchema = z.object({
   severity: z.enum(["Critical", "High", "Medium", "Low", "Informational"]),
   priority: z.enum(["P1", "P2", "P3", "P4", "P5"]),
   category: z.string().min(1, "Category is required"),
+  mitre_tactic: z.string().optional(),
+  mitre_technique: z.string().optional(),
   conditionsJson: z.string().min(1, "Rule logic is required"),
 });
 
@@ -31,6 +33,8 @@ interface RuleFormModalProps {
   initialData?: DetectionRule | null;
   onSubmit: (data: Record<string, unknown>) => Promise<void>;
 }
+
+const DEFAULT_RULE_AST = '{\n  "operator": "and",\n  "rules": [\n    {\n      "field": "failed_attempts",\n      "operator": "gte",\n      "value": 5\n    }\n  ]\n}';
 
 export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: RuleFormModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -45,7 +49,9 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
       severity: "Medium",
       priority: "P3",
       category: "",
-      conditionsJson: '{\n  "type": "AND",\n  "parameters": []\n}',
+      mitre_tactic: "",
+      mitre_technique: "",
+      conditionsJson: DEFAULT_RULE_AST,
     },
   });
 
@@ -60,7 +66,9 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
           severity: initialData.severity as "Critical" | "High" | "Medium" | "Low" | "Informational",
           priority: initialData.priority as "P1" | "P2" | "P3" | "P4" | "P5",
           category: String(initialData.category || ""),
-          conditionsJson: initialData.conditions ? JSON.stringify(initialData.conditions, null, 2) : '{\n  "type": "AND",\n  "parameters": []\n}',
+          mitre_tactic: String(initialData.mitre_tactic || ""),
+          mitre_technique: String(initialData.mitre_technique || ""),
+          conditionsJson: initialData.conditions ? JSON.stringify(initialData.conditions, null, 2) : DEFAULT_RULE_AST,
         });
       } else {
         form.reset({
@@ -70,7 +78,9 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
           severity: "Medium",
           priority: "P3",
           category: "",
-          conditionsJson: '{\n  "type": "AND",\n  "parameters": []\n}',
+          mitre_tactic: "",
+          mitre_technique: "",
+          conditionsJson: DEFAULT_RULE_AST,
         });
       }
     }
@@ -95,6 +105,8 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
         severity: values.severity,
         priority: values.priority,
         category: values.category,
+        mitre_tactic: values.mitre_tactic?.trim() || null,
+        mitre_technique: values.mitre_technique?.trim() || null,
         conditions: parsedConditions,
       });
       onOpenChange(false);
@@ -241,6 +253,58 @@ export function RuleFormModal({ open, onOpenChange, initialData, onSubmit }: Rul
                   )}
                 />
 
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <FormField
+                  control={form.control as any}
+                  name="mitre_tactic"
+                  render={({ field }) => (
+                    <FormItem className="space-y-2">
+                      <FormLabel className="text-[10px] uppercase text-zinc-400 tracking-widest">MITRE ATT&amp;CK Tactic</FormLabel>
+                      <FormControl>
+                        <select
+                          className="w-full bg-[#050505] border border-zinc-800 focus:border-[#f4f4f5] outline-none px-3 py-2.5 text-xs text-[#f4f4f5] transition-colors appearance-none cursor-pointer rounded-none"
+                          {...field}
+                        >
+                          <option value="">None (Unmapped)</option>
+                          <option value="Reconnaissance">Reconnaissance</option>
+                          <option value="Initial Access">Initial Access</option>
+                          <option value="Execution">Execution</option>
+                          <option value="Persistence">Persistence</option>
+                          <option value="Privilege Escalation">Privilege Escalation</option>
+                          <option value="Defense Evasion">Defense Evasion</option>
+                          <option value="Credential Access">Credential Access</option>
+                          <option value="Discovery">Discovery</option>
+                          <option value="Lateral Movement">Lateral Movement</option>
+                          <option value="Collection">Collection</option>
+                          <option value="Command and Control">Command and Control</option>
+                          <option value="Exfiltration">Exfiltration</option>
+                          <option value="Impact">Impact</option>
+                        </select>
+                      </FormControl>
+                      <FormMessage className="text-[10px] text-red-500" />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control as any}
+                  name="mitre_technique"
+                  render={({ field }) => (
+                    <FormItem className="space-y-2">
+                      <FormLabel className="text-[10px] uppercase text-zinc-400 tracking-widest">MITRE Technique ID</FormLabel>
+                      <FormControl>
+                        <input
+                          placeholder="e.g. T1110"
+                          className="w-full bg-[#050505] border border-zinc-800 focus:border-[#f4f4f5] outline-none px-4 py-2.5 text-xs text-[#f4f4f5] transition-colors rounded-none placeholder:text-zinc-700"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage className="text-[10px] text-red-500" />
+                    </FormItem>
+                  )}
+                />
               </div>
 
               <FormField

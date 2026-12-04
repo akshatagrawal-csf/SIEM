@@ -90,7 +90,11 @@ python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 ### Full Stack with Docker Compose
 ```bash
-docker-compose up -d --build
+# Development mode (hot-reload, dev defaults)
+docker compose up -d --build
+
+# Production mode (DEBUG=false, requires JWT_SECRET & POSTGRES_PASSWORD in .env)
+docker compose -f docker-compose.prod.yml up -d --build
 # Frontend: http://localhost:5173
 # Backend API: http://localhost:8000/docs
 # PostgreSQL: localhost:5432
@@ -139,23 +143,24 @@ SIEM/
 │           └── mockData.js         ← 200 mock events + chains + ML metrics
 │
 ├── backend/                    ← FastAPI (Python)
-│   ├── Dockerfile
-│   ├── requirements.txt
+│   ├── Dockerfile              ← Production container (uvicorn without --reload)
+│   ├── alembic/                ← Database migrations (multi-tenant schema & constraints)
+│   ├── requirements.txt        ← Python dependencies (includes asyncpg for PostgreSQL)
 │   ├── app/
 │   │   ├── __init__.py
-│   │   ├── main.py             ← FastAPI entry point + CORS + route registration
-│   │   ├── config.py           ← Pydantic Settings (DB, JWT, Redis from .env)
+│   │   ├── main.py             ← FastAPI entry point + CORS + security headers + route registration
+│   │   ├── config.py           ← Pydantic Settings (DB URL normalization, JWT, Redis from .env)
 │   │   ├── database.py         ← SQLAlchemy async engine + session (SQLite/PostgreSQL)
-│   │   ├── models.py           ← ORM models (7 tables)
-│   │   ├── schemas/            ← Pydantic v2 validation schemas
+│   │   ├── models/             ← Domain-driven ORM models package (User, Organization, SecurityEvent, Alert, DetectionRule, etc.)
+│   │   ├── schemas/            ← Pydantic v2 validation schemas package
 │   │   ├── auth.py             ← JWT create/verify + bcrypt + role-based deps
-│   │   ├── routes/             ← API endpoints (auth, events, alerts, rules, threats, etc.)
-│   │   └── services/           ← Detection, ML, risk scoring & correlation services
+│   │   ├── routes/             ← API endpoints (auth, events, alerts, rules, threats, ml, risk, chains, compliance)
+│   │   └── services/           ← Detection, ML, risk scoring, alert deduplication & correlation services
 │   ├── data/
 │   │   ├── seed_database.py    ← Multi-tenant evaluation database seeder
 │   │   └── raw/                ← Telemetry datasets
 │   ├── ml/                     ← Trained ML models (.pkl) & inference logic
-│   └── tests/                  ← 77 automated unit & integration tests
+│   └── tests/                  ← Automated unit, isolation, & E2E integration tests
 │
 ├── traffic_sim.py              ← Live traffic & attack scenario generator for presentation demos
 └── api/                        ← Vercel serverless entry point
@@ -247,16 +252,27 @@ The traffic simulator continuously streams realistic event traffic (SSH brute fo
 |--------|----------|-------------|-------|
 | GET | `/` | API info | M2 |
 | GET | `/health` | Health check | M2 |
-| POST | `/api/auth/register` | Create user account | M2 |
+| POST | `/api/auth/register` | Create organization & owner/admin account | M2 |
 | POST | `/api/auth/login` | JWT login → token | M2 |
-| GET | `/api/events` | List events (paginated, filterable) | M2 |
+| GET | `/api/auth/me` | Current authenticated user & org context | M2 |
+| POST | `/api/events` | Ingest event (rule engine, ML inference, risk score, alert gen) | M2 |
+| GET | `/api/events` | List events (paginated, filterable, tenant-scoped) | M2 |
 | GET | `/api/events/stats` | Aggregate severity counts | M2 |
 | GET | `/api/events/{id}` | Single event detail | M2 |
+| GET | `/api/alerts` | List alerts (paginated, filterable, tenant-scoped) | M2 |
+| GET | `/api/alerts/{id}` | Alert detail with comments and audit history | M2 |
+| PATCH | `/api/alerts/{id}` | Update alert status/assignment | M2 |
+| POST | `/api/alerts/{id}/comments` | Add analyst comment to alert | M2 |
+| GET | `/api/rules` | List dynamic detection rules (tenant-scoped) | M2 |
+| POST | `/api/rules` | Create dynamic detection rule (Admin only) | M2 |
+| PUT | `/api/rules/{id}` | Update detection rule (Admin only) | M2 |
+| DELETE | `/api/rules/{id}` | Delete detection rule (Admin only) | M2 |
+| POST | `/api/rules/test` | Dry-run test rule logic without persistence | M2 |
 | GET | `/api/threats/by-severity` | Severity distribution | M2 |
 | GET | `/api/threats/by-type` | Attack type breakdown | M2 |
 | GET | `/api/threats/top-ips` | Top 10 attacking IPs | M2 |
-| GET | `/api/threats/timeline` | Events grouped by date | M2 |
-| WS | `/ws/events` | Real-time event stream | M2 |
+| GET | `/api/threats/timeline` | Events grouped by date (bounded by `days` parameter) | M2 |
+| WS | `/ws/events` | Real-time event stream (JWT authenticated, tenant-scoped) | M2 |
 | POST | `/api/ml/predict` | ML prediction on event | M3 |
 | GET | `/api/ml/performance` | Model comparison metrics | M3 |
 | GET | `/api/ml/feature-importance` | Feature importance data | M3 |
@@ -330,26 +346,24 @@ The response returns `{ access_token, token_type: "bearer", username, role }`.
 - Connect to `ws://localhost:8000/ws/events?token=<JWT>` or send `Authorization: Bearer <JWT>` header.
 - Server validates the token before accepting the connection.
 
-### Environment Variables (authentication)
-- `JWT_SECRET` – secret key for signing tokens.
+### Environment Variables (Authentication & Database)
+- `JWT_SECRET` – secret key for signing tokens (set strong random string in production).
 - `JWT_ALGORITHM` – default `HS256`.
-- `JWT_EXPIRY_MINUTES` – token lifetime.
-- `USE_SQLITE` – toggle DB backend (default true for dev).
+- `JWT_EXPIRY_MINUTES` – token lifetime (default `480`).
+- `USE_SQLITE` – toggle DB backend (`true` for dev SQLite, `false` for PostgreSQL).
+- `DATABASE_URL` – explicit database connection override (automatically normalized to `postgresql+asyncpg://`).
 
-### Updated Project Structure
-```
-backend/
-├─ app/
-│  ├─ auth.py           # JWT utilities & role deps
-│  ├─ routes/
-│  │  ├─ auth_routes.py
-│  │  └─ websocket.py
-│  └─ tests/
-│     ├─ auth_fixtures.py   # new authentication fixtures
-│     └─ test_protected.py   # protected & WebSocket tests
+### Backend Testing & Database Migrations
+```bash
+cd backend
+# Run database migrations
+alembic upgrade head
+
+# Run backend unit, isolation, and E2E integration tests
+pytest -o asyncio_mode=auto tests/
 ```
 
-*All documentation for authentication, architecture, API, testing and security is available under `backend/docs/`.*
+Interactive OpenAPI/Swagger API documentation is available at `http://localhost:8000/docs` and ReDoc at `http://localhost:8000/redoc` when the backend server is running.
 
 ---
 
@@ -364,3 +378,56 @@ Educational — IBM SkillsBuild Program
 - **Execution Analytics**: Immutable audit logging and performance metrics (match rates, execution times) for all rule evaluations.
 - **Alert Lifecycle**: Full state-machine management (New, Investigating, Closed) with assignment and auditing capabilities.
 - **Domain-Driven Restructure**: Refactored monolithic ORM models and Pydantic schemas into scalable domain packages.
+
+---
+
+## 🧠 ML Training, CIC-IDS2017 Public Benchmark & Faculty Demonstration
+
+SentriX separates **production SIEM event inference** (8-feature schema trained on deterministic synthetic telemetry) from **public academic benchmarking** (77-feature network flow evaluation on **CIC-IDS2017**).
+
+### 1. SentriX 8-Feature Event Model (Development & Integration)
+Used by `POST /api/events` and `POST /api/ml/predict` with `Random Forest`, `Decision Tree`, and `StandardScaler + Logistic Regression` saved under `backend/ml/models/`:
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m data.generate_synthetic
+.\.venv\Scripts\python.exe -m ml.train_models
+```
+
+### 2. CIC-IDS2017 Public Benchmark (Academic Evaluation)
+- **Dataset:** CIC-IDS2017 (`MachineLearningCSV.zip`, 8 labeled CSV files, 2,830,743 raw flows)
+- **Official Source:** https://www.unb.ca/cic/datasets/ids-2017.html
+- **Local Directory:** `backend/data/raw/cic_ids2017/` (original CSV files are preserved untouched)
+- **Benchmark Code & Artifacts:** `backend/ml/benchmark_cic_ids2017/`
+
+#### Preprocessing Decisions
+1. **Column Normalization:** Stripped leading/trailing whitespace across all 79 raw columns (`65/79` had padding).
+2. **Duplicate Feature Removal:** Verified `Fwd Header Length.1` is 100% identical to `Fwd Header Length` and dropped the redundant column (`77` numeric flow features remaining + `Label`).
+3. **Leakage Exclusion:** Explicitly excluded identifier columns (`Flow ID`, `Source IP`, `Destination IP`, `Source Port`, `Timestamp`) if present; `Label` is never used as an input feature.
+4. **Label Normalization:** Replaced corrupted UTF-8 replacement/en-dash characters in Web Attack labels (`Web Attack - Brute Force`, `Web Attack - XSS`, `Web Attack - Sql Injection`).
+5. **NaN / Inf & Sentinels:** Replaced `±inf` with `NaN` and dropped rows with `NaN` in `Flow Bytes/s` / `Flow Packets/s`, while preserving valid `-1` TCP-window sentinel values (`Init_Win_bytes_forward`, `Init_Win_bytes_backward`).
+6. **Pre-Split Deduplication:** Removed exact intra-file and cross-file duplicate rows **before** the stratified 80/20 split (`random_state=42`) to prevent train/test leakage.
+7. **Train-Only Scaling:** `StandardScaler` is fitted strictly on `X_train` inside a scikit-learn `Pipeline` for Logistic Regression.
+
+#### Understanding the Evaluation Metrics
+- **Accuracy:** Overall fraction of correct predictions. Because `BENIGN` traffic makes up ~80% of CIC-IDS2017, a trivial Majority-Class Baseline already achieves ~80% accuracy—making accuracy alone insufficient.
+- **Precision:** Of all flows flagged as a given attack class, how many were truly that attack (measures false-alarm rate).
+- **Recall (Detection Rate):** Of all actual attack flows of a given class, how many were caught (measures missed attacks).
+- **F1-Score:** Harmonic mean of Precision and Recall; **Macro-F1** weights every attack class equally regardless of frequency, exposing poor performance on rare attacks.
+- **Confusion Matrix:** Exact matrix of true labels (rows) vs predicted labels (columns), revealing which attack types are confused with `BENIGN` or each other.
+
+#### Methodological Limitations
+- A random flow-level 80/20 split does **not** establish generalization to unseen capture days, unseen networks, or zero-day attacks.
+- Severe class imbalance exists: rare classes such as `Heartbleed`, `Web Attack - Sql Injection`, and `Infiltration` have fewer than 50 test samples and are explicitly flagged as having insufficient support for reliable standalone evaluation.
+
+#### Windows PowerShell Commands (Faculty Demonstration)
+```powershell
+# 1. Train & evaluate all CIC-IDS2017 benchmark models (Binary & Multi-Class)
+cd backend
+.\.venv\Scripts\python.exe -m ml.benchmark_cic_ids2017.train_evaluate
+
+# 2. Display saved evaluation results & confusion matrices WITHOUT retraining
+.\.venv\Scripts\python.exe -m ml.benchmark_cic_ids2017.report
+
+# 3. Run ML & CIC-IDS2017 verification tests
+.\.venv\Scripts\pytest.exe -o asyncio_mode=auto tests\test_ml.py tests\test_cic_benchmark.py tests\test_dataset_validation.py
+```

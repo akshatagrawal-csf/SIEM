@@ -13,18 +13,28 @@ build/
 *.egg
 .eggs/
 
-# ML Models (large files)
+# ML Models (large binary files)
 models/*.pkl
 models/*.joblib
 backend/ml/models/*.pkl
 backend/ml/models/*.joblib
+backend/ml/benchmark_cic_ids2017/artifacts/*.pkl
+**/*.pkl
+**/*.joblib
 
-# Data
+# Data & Packet Captures
 data/*.csv
 data/*.db
 *.db
 backend/*.db
+**/*.db
+**/*.sqlite
+**/*.sqlite3
 backend/data/raw/*.csv
+backend/data/raw/**/*.csv
+backend/data/raw/cic_ids2017/
+**/*.pcap
+**/*.pcapng
 !**/.gitkeep
 
 # Jupyter

@@ -12,12 +12,14 @@ import { AttackCategoryChart } from "./components/AttackCategoryChart";
 import { TopSourceIPsTable } from "./components/TopSourceIPsTable";
 import { TopAssetsTable } from "./components/TopAssetsTable";
 import { MitreAttackOverview } from "./components/MitreAttackOverview";
+import { ThreatIntelPanel } from "@/components/ui-custom/ThreatIntelPanel";
 
 export function AnalyticsPage() {
   const [days, setDays] = useState(30);
   const { data, isLoading, isError, refetch } = useAnalyticsDashboardData(days);
 
   const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
 
   const navItems = [
@@ -25,7 +27,7 @@ export function AnalyticsPage() {
     { name: "Alerts", path: "/dashboard/alerts", active: false },
     { name: "Detection Rules", path: "/dashboard/rules", active: false },
     { name: "Rule Analytics", path: "/dashboard/analytics", active: true }, // Marked Active
-    { name: "Attack Chains", path: "/dashboard/chains", active: false },
+    { name: "Attack Chains", path: "/dashboard/analytics/attack-chains", active: false },
     { name: "Threat Hunting", path: "/dashboard/hunting", active: false },
     { name: "Incidents", path: "/dashboard/incidents", active: false },
     { name: "Settings", path: "/dashboard/settings", active: false },
@@ -98,9 +100,7 @@ export function AnalyticsPage() {
         {/* Bottom User Area */}
         <div className="mt-auto flex flex-col pt-8">
           <span className="text-[12px] text-zinc-500 mb-6 leading-[1.6] px-4 break-all underline underline-offset-4 decoration-zinc-800">
-            mayanknegi15011@gma
-            <br />
-            il.com
+            {user?.username || "Authenticated User"}
           </span>
 
           <button
@@ -189,7 +189,7 @@ export function AnalyticsPage() {
           </div>
         </div>
 
-        <div className="w-full px-6 md:px-8 py-8 pb-16 flex flex-col gap-8 lg:flex-row">
+        <div className="w-full px-6 md:px-8 py-8 flex flex-col gap-8 lg:flex-row border-b border-zinc-900">
           <div className="w-full lg:w-1/2 flex flex-col min-h-0">
             <span className="text-[9px] text-[#d83535] tracking-[0.2em] block mb-4 uppercase">
               {" "}
@@ -208,6 +208,13 @@ export function AnalyticsPage() {
               <TopAssetsTable data={data.topPorts} />
             </div>
           </div>
+        </div>
+
+        <div className="w-full px-6 md:px-8 py-8 pb-16 flex flex-col">
+          <span className="text-[9px] text-[#06b6d4] tracking-[0.2em] block mb-4 uppercase">
+            /// INTERNAL THREAT INTELLIGENCE &amp; INDICATOR LOOKUP
+          </span>
+          <ThreatIntelPanel />
         </div>
       </main>
     </div>

@@ -19,14 +19,16 @@ export function RulesList() {
   const [status, setStatus] = useState("All"); // "All", "true", "false"
 
   const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
+  const canManageRules = (user?.role || "").toLowerCase() === "admin";
 
   const navItems = [
     { name: "Dashboard", path: "/dashboard", active: false },
     { name: "Alerts", path: "/dashboard/alerts", active: false },
     { name: "Detection Rules", path: "/dashboard/rules", active: true }, // Marked Active
     { name: "Rule Analytics", path: "/dashboard/analytics", active: false },
-    { name: "Attack Chains", path: "/dashboard/chains", active: false },
+    { name: "Attack Chains", path: "/dashboard/analytics/attack-chains", active: false },
     { name: "Threat Hunting", path: "/dashboard/hunting", active: false },
     { name: "Incidents", path: "/dashboard/incidents", active: false },
     { name: "Settings", path: "/dashboard/settings", active: false },
@@ -172,7 +174,7 @@ export function RulesList() {
                {/* Bottom User Area */}
                <div className="mt-auto flex flex-col pt-8">
                   <span className="text-[12px] text-zinc-500 mb-6 leading-[1.6] px-4 break-all underline underline-offset-4 decoration-zinc-800">
-                    mayanknegi15011@gma<br/>il.com
+                    {user?.username || "Authenticated User"}
                   </span>
                   
                   <button 
@@ -202,12 +204,14 @@ export function RulesList() {
             <p className="text-zinc-500 text-xs text-left md:text-right max-w-sm tracking-wide leading-relaxed mb-5">
               Architect and deploy global YARA/SIGMA policies to identify adversarial sequences automatically.
             </p>
-            <button 
-              onClick={handleOpenCreate} 
-              className="text-[10px] tracking-widest uppercase text-[#06b6d4] bg-[#06b6d4]/10 border border-[#06b6d4]/30 px-5 py-2 hover:bg-[#06b6d4]/20 hover:border-[#06b6d4] transition-colors"
-            >
-              [ + DEPLOY NEW RULE ]
-            </button>
+            {canManageRules && (
+              <button 
+                onClick={handleOpenCreate} 
+                className="text-[10px] tracking-widest uppercase text-[#06b6d4] bg-[#06b6d4]/10 border border-[#06b6d4]/30 px-5 py-2 hover:bg-[#06b6d4]/20 hover:border-[#06b6d4] transition-colors"
+              >
+                [ + DEPLOY NEW RULE ]
+              </button>
+            )}
           </div>
         </div>
 
@@ -302,6 +306,7 @@ export function RulesList() {
                 onDelete={handleDeleteRequest}
                 onToggleStatus={handleToggleStatus}
                 isTogglingId={togglingRuleId}
+                canManageRules={canManageRules}
              />
            </div>
            

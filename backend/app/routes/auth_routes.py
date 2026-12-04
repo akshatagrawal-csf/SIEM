@@ -5,14 +5,26 @@ Endpoints:
   POST /api/auth/register  → Create a new user account
   POST /api/auth/login     → Authenticate and receive JWT token
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from typing import List
 
+from app.config import get_settings
 from app.database import get_db
-from app.models import User
-from app.schemas import UserCreate, UserLogin, TokenResponse, UserResponse
-from app.auth import hash_password, verify_password, create_access_token
+from app.models import User, Organization, OrganizationMembership
+from app.schemas import (
+    UserCreate,
+    UserLogin,
+    TokenResponse,
+    UserResponse,
+    CurrentUserResponse,
+    OrgUserResponse,
+    WSTicketResponse,
+)
+from app.auth import hash_password, verify_password, create_access_token, get_current_user, require_role
+from app.utils.rate_limit import auth_rate_limiter, get_client_ip
+from app.utils.ws_tickets import issue_ws_ticket
 
 router = APIRouter()
 
@@ -24,7 +36,16 @@ router = APIRouter()
     summary="Register a new user and organization",
     description="Creates a new account, a new organization, and assigns the user as owner.",
 )
-async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
+async def register(request: Request, user_data: UserCreate, db: AsyncSession = Depends(get_db)):
+    settings = get_settings()
+    if settings.AUTH_RATE_LIMIT_ENABLED:
+        client_ip = get_client_ip(request, trusted_proxies=settings.TRUSTED_PROXIES)
+        auth_rate_limiter.check(
+            key=f"register:{client_ip}",
+            max_requests=settings.AUTH_REGISTER_RATE_LIMIT,
+            window_seconds=settings.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+        )
+
     from app.models import Organization, OrganizationMembership
 
     async with db.begin():
@@ -89,7 +110,23 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
     summary="Login and get JWT token",
     description="Authenticates credentials and returns a Bearer JWT token valid for JWT_EXPIRY_MINUTES.",
 )
-async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
+async def login(request: Request, credentials: UserLogin, db: AsyncSession = Depends(get_db)):
+    settings = get_settings()
+    if settings.AUTH_RATE_LIMIT_ENABLED:
+        client_ip = get_client_ip(request, trusted_proxies=settings.TRUSTED_PROXIES)
+        # 1. Per-(IP, username) limit to stop targeted credential brute-forcing
+        auth_rate_limiter.check(
+            key=f"login:{client_ip}:{credentials.username.strip().lower()}",
+            max_requests=settings.AUTH_LOGIN_RATE_LIMIT,
+            window_seconds=settings.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+        )
+        # 2. Per-IP aggregate limit to stop username-rotation / password-spraying
+        auth_rate_limiter.check(
+            key=f"login_ip:{client_ip}",
+            max_requests=settings.AUTH_LOGIN_IP_RATE_LIMIT,
+            window_seconds=settings.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+        )
+
     from sqlalchemy.orm import selectinload
     from app.models import OrganizationMembership
 
@@ -130,7 +167,115 @@ async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
     return TokenResponse(
         access_token=token,
         token_type="bearer",
+        user_id=user.id,
         username=user.username,
         role=role,
-        org_id=org_id
+        org_id=org_id,
     )
+
+
+@router.get(
+    "/me",
+    response_model=CurrentUserResponse,
+    summary="Get current authenticated user",
+    description="Returns the authenticated user's database record and organization context derived from the validated JWT.",
+)
+async def get_me(
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    row = (
+        await db.execute(
+            select(User, OrganizationMembership, Organization)
+            .join(OrganizationMembership, User.id == OrganizationMembership.user_id)
+            .join(Organization, OrganizationMembership.org_id == Organization.id)
+            .where(
+                User.id == current_user["user_id"],
+                OrganizationMembership.org_id == current_user["org_id"],
+            )
+        )
+    ).first()
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authenticated user or organization membership not found",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user, membership, org = row
+    return CurrentUserResponse(
+        id=user.id,
+        username=user.username,
+        role=membership.role,
+        org_id=membership.org_id,
+        org_name=org.name,
+        org_slug=org.slug,
+        is_active=True,
+        created_at=user.created_at,
+    )
+
+
+@router.get(
+    "/users",
+    response_model=List[OrgUserResponse],
+    summary="List organization users",
+    description="Returns users belonging to the authenticated caller's organization.",
+)
+async def list_org_users(
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(require_role("analyst", "manager", "admin")),
+):
+    rows = (
+        await db.execute(
+            select(User.id, User.username, OrganizationMembership.role)
+            .join(OrganizationMembership, User.id == OrganizationMembership.user_id)
+            .where(OrganizationMembership.org_id == current_user["org_id"])
+            .order_by(User.username.asc())
+        )
+    ).all()
+
+    return [
+        OrgUserResponse(id=row.id, username=row.username, role=row.role)
+        for row in rows
+    ]
+
+
+@router.post(
+    "/ws-ticket",
+    response_model=WSTicketResponse,
+    summary="Issue short-lived single-use WebSocket ticket",
+    description="Issues a short-lived, single-use, organization-bound ticket for browser WebSocket authentication.",
+)
+async def create_ws_ticket(
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    row = (
+        await db.execute(
+            select(User, OrganizationMembership)
+            .join(OrganizationMembership, User.id == OrganizationMembership.user_id)
+            .where(
+                User.id == current_user["user_id"],
+                OrganizationMembership.org_id == current_user["org_id"],
+            )
+        )
+    ).first()
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authenticated user or organization membership not found",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user, membership = row
+    settings = get_settings()
+    ticket, expires_in = issue_ws_ticket(
+        user_id=user.id,
+        username=user.username,
+        role=membership.role,
+        org_id=membership.org_id,
+        ttl_seconds=settings.WS_TICKET_TTL_SECONDS,
+    )
+    return WSTicketResponse(ticket=ticket, expires_in=expires_in)

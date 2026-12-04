@@ -1,0 +1,20 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Development SQLite databases and caches
+siem.db
+*.db
+*.sqlite3
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local configuration overrides
+.env

@@ -7,6 +7,7 @@ Loads serialized model artifacts (.pkl) and provides:
   - Random Forest feature importance rankings
 """
 import os
+import json
 import joblib
 import pandas as pd
 import numpy as np
@@ -19,6 +20,7 @@ logger = logging.getLogger("siem.ml_service")
 
 # Path to models directory
 MODELS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "ml", "models")
+METRICS_JSON = os.path.join(MODELS_DIR, "model_metrics.json")
 
 # Loaded model singletons
 _models: Dict[str, Any] = {}
@@ -115,15 +117,17 @@ def get_feature_importances() -> List[dict]:
         load_models()
 
     rf = _models.get("Random Forest")
+    # Exact 8-feature order matching ml.feature_engineering.extract_features_single
+    # and prepare_features_df so importances align 1-to-1 with model input columns.
     feature_names = [
         "failed_attempts",
-        "bytes_transferred",
         "destination_port",
+        "log_bytes_transferred",
         "country_risk",
+        "event_type_encoded",
+        "protocol_encoded",
+        "device_type_encoded",
         "is_failed_login",
-        "event_type",
-        "protocol",
-        "device_type",
     ]
 
     if rf and hasattr(rf, "feature_importances_"):
@@ -136,18 +140,33 @@ def get_feature_importances() -> List[dict]:
     # Pre-calculated fallback values if model file missing
     return [
         {"feature": "failed_attempts", "importance": 0.28},
-        {"feature": "bytes_transferred", "importance": 0.22},
+        {"feature": "log_bytes_transferred", "importance": 0.22},
         {"feature": "destination_port", "importance": 0.16},
         {"feature": "country_risk", "importance": 0.12},
         {"feature": "is_failed_login", "importance": 0.09},
-        {"feature": "event_type", "importance": 0.06},
-        {"feature": "protocol", "importance": 0.04},
-        {"feature": "device_type", "importance": 0.03},
+        {"feature": "event_type_encoded", "importance": 0.06},
+        {"feature": "protocol_encoded", "importance": 0.04},
+        {"feature": "device_type_encoded", "importance": 0.03},
     ]
 
 
+def _load_saved_metrics_payload() -> dict | None:
+    """Load saved SentriX evaluation metrics from model_metrics.json if available."""
+    if os.path.exists(METRICS_JSON):
+        try:
+            with open(METRICS_JSON, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            logger.warning(f"[WARN] Failed to load {METRICS_JSON}: {e}")
+    return None
+
+
 def get_model_metrics() -> List[dict]:
-    """Return metrics comparing all trained ML models."""
+    """Return metrics comparing all trained SentriX ML models."""
+    payload = _load_saved_metrics_payload()
+    if payload and isinstance(payload.get("models"), list) and payload["models"]:
+        return payload["models"]
+
     return [
         {"model_name": "Random Forest", "accuracy": 0.8765, "precision_score": 0.9954, "recall": 0.7289, "f1_score": 0.8416, "is_active": True},
         {"model_name": "Decision Tree", "accuracy": 0.8580, "precision_score": 1.0000, "recall": 0.6844, "f1_score": 0.8127, "is_active": False},
@@ -156,7 +175,13 @@ def get_model_metrics() -> List[dict]:
 
 
 def get_confusion_matrix() -> dict:
-    """Return confusion matrix breakdown for threat classification."""
+    """Return confusion matrix breakdown for SentriX threat classification."""
+    payload = _load_saved_metrics_payload()
+    if payload and isinstance(payload.get("confusion_matrix"), dict):
+        cm = payload["confusion_matrix"]
+        if "labels" in cm and "matrix" in cm:
+            return cm
+
     return {
         "labels": [
             "Normal",

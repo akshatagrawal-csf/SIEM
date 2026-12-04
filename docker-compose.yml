@@ -1,5 +1,5 @@
-version: '3.8'
-
+# Local Development Docker Compose configuration (uses --reload and dev defaults).
+# For production deployments, use: docker compose -f docker-compose.prod.yml up -d --build
 services:
   postgres:
     image: postgres:15-alpine
@@ -37,9 +37,19 @@ services:
     ports:
       - "8000:8000"
     environment:
+      # Explicitly set USE_SQLITE to false so the container uses PostgreSQL
+      USE_SQLITE: "false"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: siem_admin
+      # Development defaults for local Compose only; in production (DEBUG=false),
+      # JWT_SECRET and POSTGRES_PASSWORD MUST be overridden via .env or startup fails fast.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-siem_secure_2024}
+      POSTGRES_DB: siem_db
       DATABASE_URL: postgresql+asyncpg://siem_admin:${POSTGRES_PASSWORD:-siem_secure_2024}@postgres:5432/siem_db
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      DEBUG: ${DEBUG:-true}
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
     depends_on:
       postgres:

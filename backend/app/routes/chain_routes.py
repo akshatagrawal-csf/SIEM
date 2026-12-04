@@ -62,117 +62,7 @@ async def get_attack_chains(
     result = await db.execute(query)
     chains = result.scalars().all()
 
-    if len(chains) == 0:
-        try:
-            def parse_dt(val):
-                if isinstance(val, datetime):
-                    return val
-                if isinstance(val, str):
-                    try:
-                        return datetime.fromisoformat(val.replace("Z", "+00:00"))
-                    except Exception:
-                        pass
-                return datetime.now(timezone.utc)
-
-            evt_res = await db.execute(
-                select(SecurityEvent)
-                .where(
-                    SecurityEvent.org_id == current_user["org_id"],
-                    SecurityEvent.label != "Normal"
-                )
-                .order_by(SecurityEvent.timestamp.asc())
-            )
-            events = evt_res.scalars().all()
-
-            correlated = []
-            if events:
-                evt_dicts = [
-                    {
-                        "source_ip": e.source_ip,
-                        "destination_ip": e.destination_ip,
-                        "username": e.username,
-                        "event_type": e.event_type,
-                        "severity": e.severity,
-                        "label": e.label,
-                        "risk_score": e.risk_score,
-                        "timestamp": e.timestamp,
-                    }
-                    for e in events
-                ]
-                correlated = correlate_events(evt_dicts)
-
-            if not correlated:
-                correlated = [
-                    {
-                        "name": "APT Multi-Stage Intrusion Sequence - 185.220.101.35",
-                        "source_ip": "185.220.101.35",
-                        "target_system": "10.0.0.12",
-                        "username": "root",
-                        "start_time": datetime.now(timezone.utc),
-                        "end_time": datetime.now(timezone.utc),
-                        "severity": "Critical",
-                        "risk_score": 92.5,
-                        "status": "active",
-                        "stages": [
-                            {"stage_number": 1, "attack_type": "Port Scan", "timestamp": datetime.now(timezone.utc), "description": "Port scan sweep detected targeting SSH and RDP ports", "severity": "Medium"},
-                            {"stage_number": 2, "attack_type": "Brute Force", "timestamp": datetime.now(timezone.utc), "description": "SSH brute force login storm with 12 failed attempts", "severity": "High"},
-                            {"stage_number": 3, "attack_type": "Privilege Escalation", "timestamp": datetime.now(timezone.utc), "description": "Unauthorized sudo credential escalation to root", "severity": "Critical"},
-                            {"stage_number": 4, "attack_type": "Data Exfiltration", "timestamp": datetime.now(timezone.utc), "description": "Large outbound transfer (>500MB) to high-risk destination IP", "severity": "Critical"},
-                        ]
-                    },
-                    {
-                        "name": "Credential Spray & Lateral Reconnaissance - 45.33.32.156",
-                        "source_ip": "45.33.32.156",
-                        "target_system": "10.0.0.50",
-                        "username": "admin",
-                        "start_time": datetime.now(timezone.utc),
-                        "end_time": datetime.now(timezone.utc),
-                        "severity": "High",
-                        "risk_score": 78.0,
-                        "status": "active",
-                        "stages": [
-                            {"stage_number": 1, "attack_type": "Port Scan", "timestamp": datetime.now(timezone.utc), "description": "Subnet service discovery probe across SMB ports", "severity": "Low"},
-                            {"stage_number": 2, "attack_type": "Suspicious Login", "timestamp": datetime.now(timezone.utc), "description": "Multiple failed authentication attempts across user accounts", "severity": "High"},
-                        ]
-                    }
-                ]
-
-            for c_data in correlated:
-                stages_data = c_data.pop("stages", [])
-                new_chain = AttackChain(
-                    org_id=current_user["org_id"],
-                    name=c_data.get("name", "Correlated Attack Chain"),
-                    source_ip=c_data.get("source_ip", "0.0.0.0"),
-                    target_system=c_data.get("target_system", "internal"),
-                    username=c_data.get("username", "system"),
-                    start_time=parse_dt(c_data.get("start_time")),
-                    end_time=parse_dt(c_data.get("end_time")),
-                    severity=c_data.get("severity", "Medium"),
-                    risk_score=float(c_data.get("risk_score", 50.0)),
-                    status=c_data.get("status", "active"),
-                )
-                db.add(new_chain)
-                await db.flush()
-
-                for stg in stages_data:
-                    new_stage = AttackChainStage(
-                        chain_id=new_chain.id,
-                        stage_number=stg["stage_number"],
-                        attack_type=stg["attack_type"],
-                        timestamp=parse_dt(stg.get("timestamp")),
-                        description=stg["description"],
-                        severity=stg["severity"]
-                    )
-                    db.add(new_stage)
-
-            await db.commit()
-            result = await db.execute(query)
-            chains = result.scalars().all()
-        except Exception as corr_err:
-            await db.rollback()
-            import logging
-            logging.getLogger("siem.chains").warning(f"Auto attack chain correlation skipped: {corr_err}")
-
+    # Pure read-only retrieval: never mutate the database or insert synthetic chains on GET
     return AttackChainListResponse(
         chains=[AttackChainResponse.model_validate(c) for c in chains],
         total=len(chains),
@@ -258,6 +148,12 @@ async def update_attack_chain_status(
             detail=f"Failed to update attack chain status: {str(e)}",
         )
 
+    try:
+        from app.routes.websocket import broadcast_event
+        await broadcast_event({"type": "CHAIN_UPDATED", "data": chain.id}, org_id=current_user["org_id"])
+    except Exception:
+        pass
+
     return AttackChainResponse.model_validate(chain)
 
 
@@ -300,10 +196,50 @@ async def trigger_correlation(
     ]
 
     correlated_chains = correlate_events(event_dicts)
-    new_chains = []
+    persisted_chain_ids = []
 
     for chain_data in correlated_chains:
         stages_data = chain_data.pop("stages", [])
+
+        # Deduplicate against existing chains for the same tenant, source_ip, and start_time
+        existing_res = await db.execute(
+            select(AttackChain)
+            .options(selectinload(AttackChain.stages))
+            .where(
+                AttackChain.org_id == current_user["org_id"],
+                AttackChain.source_ip == chain_data["source_ip"],
+                AttackChain.start_time == chain_data["start_time"],
+            )
+        )
+        existing_chain = existing_res.scalar_one_or_none()
+
+        if existing_chain is not None:
+            # If the window has not grown, skip creating or modifying anything
+            if existing_chain.end_time == chain_data["end_time"] and len(existing_chain.stages) >= len(stages_data):
+                continue
+
+            # Otherwise extend the existing chain with newly arrived stages in the same window
+            existing_chain.end_time = chain_data["end_time"]
+            existing_chain.severity = chain_data["severity"]
+            existing_chain.risk_score = chain_data["risk_score"]
+            existing_stage_count = len(existing_chain.stages)
+            for stage_info in stages_data:
+                if stage_info["stage_number"] > existing_stage_count:
+                    db.add(
+                        AttackChainStage(
+                            org_id=current_user["org_id"],
+                            chain_id=existing_chain.id,
+                            stage_number=stage_info["stage_number"],
+                            attack_type=stage_info["attack_type"],
+                            timestamp=stage_info["timestamp"],
+                            description=stage_info["description"],
+                            severity=stage_info["severity"],
+                            event_id=stage_info.get("event_id"),
+                        )
+                    )
+            persisted_chain_ids.append(existing_chain.id)
+            continue
+
         new_chain = AttackChain(org_id=current_user["org_id"], **chain_data)
         db.add(new_chain)
         await db.flush()  # assign id
@@ -317,9 +253,10 @@ async def trigger_correlation(
                 timestamp=stage_info["timestamp"],
                 description=stage_info["description"],
                 severity=stage_info["severity"],
+                event_id=stage_info.get("event_id"),
             )
             db.add(stage)
-        new_chains.append(new_chain)
+        persisted_chain_ids.append(new_chain.id)
 
     try:
         await db.commit()
@@ -330,15 +267,19 @@ async def trigger_correlation(
             detail=f"Failed to save correlated attack chains: {str(e)}",
         )
 
-    # Re-query newly created chains with loaded stages
-    chain_ids = [c.id for c in new_chains]
+    # Re-query newly created or updated chains with loaded stages
     result_chains = []
-    if chain_ids:
+    if persisted_chain_ids:
+        try:
+            from app.routes.websocket import broadcast_event
+            await broadcast_event({"type": "CHAIN_UPDATED", "data": persisted_chain_ids}, org_id=current_user["org_id"])
+        except Exception:
+            pass
         res = await db.execute(
             select(AttackChain)
             .options(selectinload(AttackChain.stages))
             .where(
-                AttackChain.id.in_(chain_ids),
+                AttackChain.id.in_(persisted_chain_ids),
                 AttackChain.org_id == current_user["org_id"]
             )
         )

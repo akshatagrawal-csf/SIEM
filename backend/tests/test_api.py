@@ -194,3 +194,69 @@ async def test_threats_timeline(auth_client):
     resp = await auth_client.get("/api/threats/timeline?days=7")
     assert resp.status_code == 200
     assert isinstance(resp.json(), list)
+
+
+@pytest.mark.asyncio
+async def test_cors_preflight_put_allowed(client):
+    """Verify CORS preflight OPTIONS request permits PUT method for rule updates."""
+    headers = {
+        "Origin": "http://localhost:5173",
+        "Access-Control-Request-Method": "PUT",
+        "Access-Control-Request-Headers": "authorization,content-type",
+    }
+    resp = await client.options("/api/rules/1", headers=headers)
+    assert resp.status_code == 200
+    allow_methods = resp.headers.get("access-control-allow-methods", "")
+    assert "PUT" in allow_methods
+
+
+@pytest.mark.asyncio
+async def test_threats_timeline_days_filter(auth_client, org_a):
+    """Verify GET /api/threats/timeline?days=X filters out events older than X days."""
+    from datetime import datetime, timedelta, timezone
+    from app.database import async_session
+    from app.models import SecurityEvent
+
+    now = datetime.now(timezone.utc)
+    recent_date = now - timedelta(days=2)
+    old_date = now - timedelta(days=45)
+
+    async with async_session() as session:
+        async with session.begin():
+            # Event within 7-day window
+            event_recent = SecurityEvent(
+                org_id=org_a.id,
+                timestamp=recent_date,
+                source_ip="10.0.0.1",
+                event_type="recent_threat",
+                severity="Critical",
+            )
+            # Event outside 7-day window
+            event_old = SecurityEvent(
+                org_id=org_a.id,
+                timestamp=old_date,
+                source_ip="10.0.0.2",
+                event_type="old_threat",
+                severity="Low",
+            )
+            session.add_all([event_recent, event_old])
+
+    resp = await auth_client.get("/api/threats/timeline?days=7")
+    assert resp.status_code == 200
+    timeline = resp.json()
+    assert len(timeline) >= 1
+
+    dates = [item["date"] for item in timeline]
+    recent_date_str = recent_date.strftime("%Y-%m-%d")
+    old_date_str = old_date.strftime("%Y-%m-%d")
+
+    assert recent_date_str in dates
+    assert old_date_str not in dates
+
+
+def test_websocket_event_tagging():
+    """Verify synthetic vs live events are tagged with is_synthetic boolean."""
+    from app.routes.websocket import generate_live_event
+    synthetic_event = generate_live_event()
+    assert synthetic_event.get("is_synthetic") is True
+    assert synthetic_event.get("event_stream_type") == "synthetic_demo"

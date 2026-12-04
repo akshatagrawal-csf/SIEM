@@ -126,3 +126,62 @@ async def test_api_ml_feature_importance(auth_client):
     data = resp.json()
     assert isinstance(data, list)
     assert len(data) == 8
+
+
+def test_sentrix_artifacts_load_and_predict_all_models():
+    """Verify all three trained SentriX .pkl models load and run real inference (not fallback)."""
+    from app.services.ml_service import load_models, _models, get_model_metrics
+
+    load_models()
+    for expected_name in ("Random Forest", "Decision Tree", "Logistic Regression"):
+        assert expected_name in _models, f"Missing loaded SentriX model: {expected_name}"
+
+    attack_event = {
+        "failed_attempts": 18,
+        "destination_port": 22,
+        "bytes_transferred": 4096,
+        "country": "RU",
+        "event_type": "login_failure",
+        "protocol": "SSH",
+        "device_type": "server",
+    }
+    normal_event = {
+        "failed_attempts": 0,
+        "destination_port": 443,
+        "bytes_transferred": 2048,
+        "country": "US",
+        "event_type": "login_success",
+        "protocol": "HTTPS",
+        "device_type": "workstation",
+    }
+
+    for model_name in ("Random Forest", "Decision Tree", "Logistic Regression"):
+        res_atk = predict_event(attack_event, model_name=model_name)
+        assert res_atk["model_used"] == model_name
+        assert res_atk["prediction"] == "malicious"
+        assert 0.5 <= res_atk["confidence"] <= 1.0
+
+        res_norm = predict_event(normal_event, model_name=model_name)
+        assert res_norm["model_used"] == model_name
+        assert res_norm["prediction"] == "normal"
+
+    metrics = get_model_metrics()
+    assert len(metrics) == 3
+    assert {m["model_name"] for m in metrics} == {"Random Forest", "Decision Tree", "Logistic Regression"}
+
+
+def test_feature_importance_names_match_feature_engineering():
+    """Verify feature importance names match the exact 8-feature order in feature_engineering.py."""
+    expected_names = {
+        "failed_attempts",
+        "destination_port",
+        "log_bytes_transferred",
+        "country_risk",
+        "event_type_encoded",
+        "protocol_encoded",
+        "device_type_encoded",
+        "is_failed_login",
+    }
+    importances = get_feature_importances()
+    returned_names = {item["feature"] for item in importances}
+    assert returned_names == expected_names

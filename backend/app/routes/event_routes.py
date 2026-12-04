@@ -113,8 +113,19 @@ async def create_event(
 
     response_payload = SecurityEventResponse.model_validate(new_event)
 
-    # 4.5 Auto-generate Alert if Severity is High or Critical (Legacy Logic)
-    if new_event.severity in ["High", "Critical"]:
+    # 4.5 Evaluate Dynamic Detection Rules first so we avoid double-alerting on the same event
+    exec_stats = {}
+    try:
+        from app.services.rule_execution_engine import execute_rules_for_event
+        exec_stats = await execute_rules_for_event(session=db, event=new_event) or {}
+    except Exception as exec_err:
+        logger.error(f"Detection Rule Execution Engine failed: {exec_err}")
+        # Not rolling back the event creation since the engine handles its own commits/rollbacks internally
+        # but preventing an engine failure from killing the pipeline.
+
+    # 4.6 Auto-generate Legacy Alert only if Severity is High/Critical AND no dynamic rule matched
+    alert_mutated = bool(exec_stats.get("matched", 0) > 0)
+    if new_event.severity in ["High", "Critical"] and exec_stats.get("matched", 0) == 0:
         try:
             alert_title = f"{new_event.label or new_event.event_type} detected"
             await create_or_dedup_alert(
@@ -130,25 +141,22 @@ async def create_event(
                 destination_ip=new_event.destination_ip,
             )
             await db.commit()
-            # We don't necessarily need to broadcast the alert here because the frontend might fetch it,
-            # but we can optionally broadcast "NEW_ALERT". Let's broadcast the event for now.
+            alert_mutated = True
         except Exception as alert_err:
             logger.error(f"Failed to auto-generate alert: {alert_err}")
             await db.rollback()
 
-    # 4.6 Evaluate Dynamic Detection Rules (Phase 2)
-    try:
-        from app.services.rule_execution_engine import execute_rules_for_event
-        await execute_rules_for_event(session=db, event=new_event)
-    except Exception as exec_err:
-        logger.error(f"Detection Rule Execution Engine failed: {exec_err}")
-        # Not rolling back the event creation since the engine handles its own commits/rollbacks internally
-        # but preventing an engine failure from killing the pipeline.
-
     # 5. Broadcast to connected WebSocket clients after DB commit succeeds
     try:
         from app.routes.websocket import broadcast_event
-        await broadcast_event(response_payload.model_dump(mode="json"), org_id=current_user["org_id"])
+        event_broadcast = {
+            **response_payload.model_dump(mode="json"),
+            "is_synthetic": False,
+            "event_stream_type": "live_event",
+        }
+        await broadcast_event(event_broadcast, org_id=current_user["org_id"])
+        if alert_mutated:
+            await broadcast_event({"type": "ALERT_UPDATED", "event_id": new_event.id}, org_id=current_user["org_id"])
     except Exception as broadcast_err:
         logger.error(f"Failed to broadcast ingested event over WebSocket: {broadcast_err}")
 

@@ -1,4 +1,3 @@
-import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDashboardKPIs } from "@/hooks/useDashboardData";
 import { RecentAlertsList } from "@/components/ui-custom/RecentAlertsList";
@@ -10,6 +9,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 export function Dashboard() {
   const { data, isLoading, isError } = useDashboardKPIs();
   const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout); // Optional: Trigger logout 
   
   // Handlers
@@ -23,7 +23,7 @@ export function Dashboard() {
     { name: "Alerts", path: "/dashboard/alerts", active: false },
     { name: "Detection Rules", path: "/dashboard/rules", active: false },
     { name: "Rule Analytics", path: "/dashboard/analytics", active: false },
-    { name: "Attack Chains", path: "/dashboard/chains", active: false },
+    { name: "Attack Chains", path: "/dashboard/analytics/attack-chains", active: false },
     { name: "Threat Hunting", path: "/dashboard/hunting", active: false },
     { name: "Incidents", path: "/dashboard/incidents", active: false },
     { name: "Settings", path: "/dashboard/settings", active: false },
@@ -95,7 +95,7 @@ export function Dashboard() {
          {/* Bottom User Area */}
          <div className="mt-auto flex flex-col pt-8">
             <span className="text-[12px] text-zinc-500 mb-6 leading-[1.6] px-4 break-all underline underline-offset-4 decoration-zinc-800">
-              mayanknegi15011@gma<br/>il.com
+              {user?.username || "Authenticated User"}
             </span>
             
             <button 
@@ -171,15 +171,17 @@ export function Dashboard() {
             </div>
             
             {/* Widget 2: Live Event Feed */}
-            <div className="bg-[#09090b] border border-zinc-900 rounded-sm p-5 flex flex-col shadow-lg shadow-black relative overflow-hidden">
-               <h3 className="text-zinc-100 text-base font-semibold tracking-widest border-b border-zinc-800 pb-3 mb-4 flex justify-center w-full text-center">
+            <div className="bg-[#09090b] border border-zinc-900 rounded-sm p-5 flex flex-col shadow-lg shadow-black relative overflow-hidden min-h-0">
+               <h3 className="text-zinc-100 text-base font-semibold tracking-widest border-b border-zinc-800 pb-3 mb-4 flex justify-center w-full text-center shrink-0">
                  Live Event Feed
                </h3>
-               <div className="flex-1 flex flex-col items-center justify-center overflow-y-auto custom-scrollbar">
+               <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                   {isFreshTenant ? (
-                    <span className="text-[11px] text-[#f4f4f5] font-semibold text-center mt-2 opacity-80">
-                      No recent event
-                    </span>
+                    <div className="flex-1 flex items-center justify-center">
+                      <span className="text-[11px] text-[#f4f4f5] font-semibold text-center mt-2 opacity-80">
+                        No recent event
+                      </span>
+                    </div>
                   ) : (
                     <LiveEventFeed />
                   )}

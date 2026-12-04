@@ -19,6 +19,7 @@ function SeverityBadge({ severity }: { severity: string }) {
     high: "bg-orange-500/10 text-orange-500 border-orange-500/30",
     medium: "bg-yellow-500/10 text-yellow-500 border-yellow-500/30",
     low: "bg-[#06b6d4]/10 text-[#06b6d4] border-[#06b6d4]/30",
+    informational: "bg-zinc-500/10 text-zinc-400 border-zinc-500/30",
   };
   return (
     <span className={`px-2 py-0.5 text-[9px] uppercase tracking-[0.1em] border ${map[severity?.toLowerCase()] || "bg-zinc-900/50 text-zinc-400 border-zinc-800"}`}>
@@ -60,7 +61,7 @@ export function AlertsTable({ alerts }: AlertsTableProps) {
   };
 
   const severityWeight: Record<string, number> = {
-    critical: 4, high: 3, medium: 2, low: 1
+    critical: 4, high: 3, medium: 2, low: 1, informational: 0
   };
 
   const sortedAlerts = useMemo(() => {
@@ -161,8 +162,20 @@ export function AlertsTable({ alerts }: AlertsTableProps) {
                 </td>
                 
                 {/* Title - Bright white on hover */}
-                <td className="px-5 py-4 text-[13px] text-[#a1a1aa] group-hover:text-[#f4f4f5] transition-colors max-w-[300px] truncate" title={alert.title}>
-                  {alert.title}
+                <td className="px-5 py-4 text-[13px] text-[#a1a1aa] group-hover:text-[#f4f4f5] transition-colors max-w-[300px]" title={alert.title}>
+                  <div className="truncate">{alert.title}</div>
+                  {(alert.mitre_tactic || alert.mitre_technique || (alert.dedup_count && alert.dedup_count > 1)) && (
+                    <div className="flex items-center gap-2 mt-1 text-[9px] uppercase tracking-wider text-zinc-500">
+                      {(alert.mitre_tactic || alert.mitre_technique) && (
+                        <span className="text-[#06b6d4]">
+                          {alert.mitre_tactic || "MITRE"} {alert.mitre_technique ? `(${alert.mitre_technique})` : ""}
+                        </span>
+                      )}
+                      {alert.dedup_count && alert.dedup_count > 1 && (
+                        <span className="text-orange-400">x{alert.dedup_count}</span>
+                      )}
+                    </div>
+                  )}
                 </td>
                 
                 {/* IPs - Terminal grey */}

@@ -30,6 +30,16 @@ VALID_TRANSITIONS = {
     "closed":        set(),  # terminal state
 }
 
+# Rank maps used to escalate severity/priority when a deduplicated match is more severe
+SEVERITY_RANK = {
+    "Informational": 0,
+    "Low": 1,
+    "Medium": 2,
+    "High": 3,
+    "Critical": 4,
+}
+PRIORITY_RANK = {"P5": 0, "P4": 1, "P3": 2, "P2": 3, "P1": 4}
+
 
 def validate_transition(old_status: str, new_status: str) -> None:
     """
@@ -74,6 +84,8 @@ async def create_or_dedup_alert(
     source_ip: Optional[str] = None,
     destination_ip: Optional[str] = None,
     description: Optional[str] = None,
+    mitre_tactic: Optional[str] = None,
+    mitre_technique: Optional[str] = None,
     dedup_window_minutes: int = 5,
     actor_id: Optional[int] = SYSTEM_ACTOR_ID,
 ) -> Alert:
@@ -103,6 +115,29 @@ async def create_or_dedup_alert(
     if existing_alert:
         existing_alert.dedup_count += 1
         existing_alert.updated_at = datetime.now(timezone.utc)
+
+        # Escalate severity/priority if the newly deduplicated event is more severe
+        if SEVERITY_RANK.get(severity, 0) > SEVERITY_RANK.get(existing_alert.severity, 0):
+            old_severity = existing_alert.severity
+            existing_alert.severity = severity
+            if PRIORITY_RANK.get(priority, 2) > PRIORITY_RANK.get(existing_alert.priority, 2):
+                existing_alert.priority = priority
+            log_alert_action(
+                session=session,
+                alert_id=existing_alert.id,
+                actor_id=actor_id,
+                action="severity_escalated",
+                old_value=old_severity,
+                new_value=severity,
+                details=f"Severity escalated from {old_severity} to {severity} on deduplicated match (#{existing_alert.dedup_count})",
+            )
+
+        # Backfill MITRE metadata if missing on the existing alert
+        if not existing_alert.mitre_tactic and mitre_tactic:
+            existing_alert.mitre_tactic = mitre_tactic
+        if not existing_alert.mitre_technique and mitre_technique:
+            existing_alert.mitre_technique = mitre_technique
+
         return existing_alert
 
     # Create new
@@ -118,6 +153,8 @@ async def create_or_dedup_alert(
         event_id=event_id,
         source_ip=source_ip,
         destination_ip=destination_ip,
+        mitre_tactic=mitre_tactic,
+        mitre_technique=mitre_technique,
         dedup_key=dedup_key,
         dedup_count=1
     )

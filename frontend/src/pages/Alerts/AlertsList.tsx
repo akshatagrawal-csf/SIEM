@@ -14,6 +14,7 @@ export function AlertsList() {
   const [status, setStatus] = useState("All");
 
   const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
 
   // Nav structure identical to Dashboard
@@ -22,7 +23,7 @@ export function AlertsList() {
     { name: "Alerts", path: "/dashboard/alerts", active: true }, // Marked active
     { name: "Detection Rules", path: "/dashboard/rules", active: false },
     { name: "Rule Analytics", path: "/dashboard/analytics", active: false },
-    { name: "Attack Chains", path: "/dashboard/chains", active: false },
+    { name: "Attack Chains", path: "/dashboard/analytics/attack-chains", active: false },
     { name: "Threat Hunting", path: "/dashboard/hunting", active: false },
     { name: "Incidents", path: "/dashboard/incidents", active: false },
     { name: "Settings", path: "/dashboard/settings", active: false },
@@ -114,7 +115,7 @@ export function AlertsList() {
          {/* Bottom User Area */}
          <div className="mt-auto flex flex-col pt-8">
             <span className="text-[12px] text-zinc-500 mb-6 leading-[1.6] px-4 break-all underline underline-offset-4 decoration-zinc-800">
-              mayanknegi15011@gma<br/>il.com
+              {user?.username || "Authenticated User"}
             </span>
             <button 
               onClick={handleLogout}

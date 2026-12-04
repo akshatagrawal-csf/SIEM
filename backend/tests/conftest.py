@@ -13,15 +13,28 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 test_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "siem_test.db"))
 test_sqlite_url = f"sqlite+aiosqlite:///{test_db_path}"
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 import app.database as app_db
 
 # Override engine and async_session in app.database for testing environment
+# timeout=30 prevents transient 'database is locked' when TestClient WebSocket
+# threads overlap with async reset_db cleanup on Windows SQLite.
 app_db.engine = create_async_engine(
     test_sqlite_url,
     echo=False,
-    connect_args={"check_same_thread": False},
+    connect_args={"check_same_thread": False, "timeout": 30},
 )
+
+
+@event.listens_for(app_db.engine.sync_engine, "connect")
+def _set_sqlite_test_pragmas(dbapi_connection, _connection_record):
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA busy_timeout=30000;")
+    cursor.execute("PRAGMA foreign_keys=ON;")
+    cursor.close()
+
+
 app_db.async_session = async_sessionmaker(
     app_db.engine,
     class_=AsyncSession,
@@ -52,13 +65,22 @@ def verify_test_db():
 async def setup_db():
     verify_test_db()
     async with app_db.engine.begin() as conn:
+        await conn.exec_driver_sql("PRAGMA journal_mode=WAL;")
+        await conn.exec_driver_sql("PRAGMA busy_timeout=30000;")
+        journal_mode = (await conn.exec_driver_sql("PRAGMA journal_mode;")).scalar()
+        busy_timeout = (await conn.exec_driver_sql("PRAGMA busy_timeout;")).scalar()
+        assert str(journal_mode).lower() == "wal", f"Expected WAL mode, got {journal_mode!r}"
+        assert busy_timeout == 30000, f"Expected busy_timeout=30000, got {busy_timeout!r}"
         await conn.exec_driver_sql("PRAGMA foreign_keys = OFF;")
         await conn.run_sync(Base.metadata.create_all)
     yield
     verify_test_db()
-    async with app_db.engine.begin() as conn:
-        await conn.exec_driver_sql("PRAGMA foreign_keys = OFF;")
-        await conn.run_sync(Base.metadata.drop_all)
+    try:
+        async with app_db.engine.begin() as conn:
+            await conn.exec_driver_sql("PRAGMA foreign_keys = OFF;")
+            await conn.run_sync(Base.metadata.drop_all)
+    finally:
+        await app_db.engine.dispose()
 
 
 @pytest.fixture(autouse=True)
@@ -70,7 +92,10 @@ async def reset_db():
         for table in reversed(Base.metadata.sorted_tables):
             await conn.execute(table.delete())
         await conn.exec_driver_sql("PRAGMA foreign_keys = ON;")
-    yield
+    try:
+        yield
+    finally:
+        await app_db.engine.dispose()
 
 
 @pytest.fixture

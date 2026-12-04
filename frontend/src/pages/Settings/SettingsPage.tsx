@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/store/useAuthStore";
 import { Settings, User, Building2, Database, Shield } from "lucide-react";
+import { AuditExportPanel } from "@/components/ui-custom/AuditExportPanel";
 
 export function SettingsPage() {
   const user = useAuthStore((state) => state.user);
@@ -13,7 +14,7 @@ export function SettingsPage() {
     { name: "Alerts", path: "/dashboard/alerts", active: false },
     { name: "Detection Rules", path: "/dashboard/rules", active: false },
     { name: "Rule Analytics", path: "/dashboard/analytics", active: false },
-    { name: "Attack Chains", path: "/dashboard/chains", active: false },
+    { name: "Attack Chains", path: "/dashboard/analytics/attack-chains", active: false },
     { name: "Threat Hunting", path: "/dashboard/hunting", active: false },
     { name: "Incidents", path: "/dashboard/incidents", active: false },
     { name: "Settings", path: "/dashboard/settings", active: true }, // Marked Active
@@ -55,9 +56,7 @@ export function SettingsPage() {
         {/* Bottom User Area */}
         <div className="mt-auto flex flex-col pt-8">
           <span className="text-[12px] text-zinc-500 mb-6 leading-[1.6] px-4 break-all underline underline-offset-4 decoration-zinc-800">
-            mayanknegi15011@gma
-            <br />
-            il.com
+            {user?.username || "Authenticated User"}
           </span>
 
           <button
@@ -119,7 +118,7 @@ export function SettingsPage() {
                       Operator Username
                     </span>
                     <span className="text-[#f4f4f5] font-mono">
-                      {user?.username || "ROOT_OPERATOR"}
+                      {user?.username || "—"}
                     </span>
                   </div>
                   <div className="flex justify-between items-center py-2 border-b border-zinc-900/50">
@@ -127,7 +126,7 @@ export function SettingsPage() {
                       Privilege Level
                     </span>
                     <span className="text-[#06b6d4] uppercase tracking-wider">
-                      {user?.role || "admin"}
+                      {user?.role || "—"}
                     </span>
                   </div>
                   <div className="flex justify-between items-center py-2 border-b border-zinc-900/50">
@@ -242,6 +241,9 @@ export function SettingsPage() {
               </div>
             </div>
           </div>
+
+          {/* ROW 2.5: AUDIT REPORTS & EXPORT */}
+          <AuditExportPanel />
 
           {/* ROW 3: ENTERPRISE CAPABILITIES (COMING SOON) */}
           <div className="bg-[#030303] border border-zinc-900 p-6 flex flex-col relative group opacity-70">

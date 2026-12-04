@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
-import type { IncidentResponse } from "@/api/incident"; // or api/incidents depending on your file structure
+import type { IncidentResponse } from "@/api/incidents";
 import { format, parseISO } from "date-fns";
-import { LayoutList, ShieldAlert, Cpu, Activity, History, MessageSquare, User as UserIcon } from "lucide-react";
+import { LayoutList, User as UserIcon } from "lucide-react";
 import { useIncidentDetail, useUpdateIncidentStatus } from "@/hooks/useIncidents";
 
 interface IncidentDrawerProps {

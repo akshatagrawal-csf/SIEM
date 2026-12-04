@@ -32,7 +32,19 @@ export const updateAlertStatus = async ({ id, action }: { id: string | number, a
 };
 
 export const assignAlert = async ({ id, assignee_id }: { id: string | number, assignee_id: number }) => {
-  const response = await api.post(`/api/alerts/${id}/assign?assignee_id=${assignee_id}`);
+  // Backend AlertAssign schema expects JSON body { user_id: number }
+  const response = await api.post(`/api/alerts/${id}/assign`, { user_id: assignee_id });
+  return response.data;
+};
+
+export interface OrgUser {
+  id: number;
+  username: string;
+  role: string;
+}
+
+export const fetchOrgUsers = async (): Promise<OrgUser[]> => {
+  const response = await api.get<OrgUser[]>("/api/auth/users");
   return response.data;
 };
 

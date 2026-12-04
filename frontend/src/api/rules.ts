@@ -9,6 +9,8 @@ export interface DetectionRule {
   priority: "P1" | "P2" | "P3" | "P4" | "P5";
   category?: string;
   conditions: any;
+  mitre_tactic?: string | null;
+  mitre_technique?: string | null;
   created_at: string;
   updated_at: string;
 }

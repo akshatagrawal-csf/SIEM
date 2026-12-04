@@ -53,11 +53,13 @@ app = FastAPI(
 raw_origins = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000")
 origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
 
+# Adding PUT method to allow_methods is required for rule updates (PUT /api/rules/{id})
+# and other resource updates across cross-origin single-page applications.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept", "X-Requested-With"],
 )
 
@@ -110,10 +112,11 @@ app.include_router(ml_routes.router, prefix="/api/ml", tags=["ML Models"])
 app.include_router(risk_routes.router, prefix="/api/risk-scores", tags=["Risk Scores"])
 
 # Member 4: Security Logic & Attack Chains
-from app.routes import chain_routes, compliance_routes, recommendation_routes
+from app.routes import chain_routes, compliance_routes, recommendation_routes, report_routes
 app.include_router(chain_routes.router, prefix="/api/attack-chains", tags=["Attack Chains"])
 app.include_router(compliance_routes.router, prefix="/api/compliance", tags=["Compliance"])
 app.include_router(recommendation_routes.router, prefix="/api/recommendations", tags=["Recommendations"])
+app.include_router(report_routes.router, prefix="/api/reports", tags=["Audit Reports"])
 
 
 if __name__ == "__main__":

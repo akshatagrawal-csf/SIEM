@@ -7,15 +7,26 @@ Endpoints:
   GET /api/threats/top-ips      → Top 10 attacking IPs [{ip, count, country}]
   GET /api/threats/timeline     → Events by date [{date, count, critical, high, medium, low}]
 """
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, case, cast, String
 from typing import Optional
+from datetime import datetime, timedelta, timezone
 
 from app.database import get_db
-from app.models import SecurityEvent
+from app.models import SecurityEvent, Alert
 from app.schemas import PortTargetItem
 from app.auth import get_current_user, require_role
+from app.services.threat_intel import (
+    COMMON_PORT_NAMES,
+    HIGH_RISK_COUNTRIES,
+    MALICIOUS_PORTS,
+    lookup_ip,
+    lookup_port,
+    lookup_country,
+    enrich_event,
+    get_intel_summary,
+)
 
 router = APIRouter()
 
@@ -24,25 +35,6 @@ SEVERITY_COLORS = {
     "High": "#FF7700",
     "Medium": "#FFB800",
     "Low": "#00FF9D",
-}
-
-COMMON_PORT_NAMES = {
-    21: "FTP",
-    22: "SSH",
-    23: "Telnet",
-    25: "SMTP",
-    53: "DNS",
-    80: "HTTP",
-    110: "POP3",
-    143: "IMAP",
-    443: "HTTPS",
-    445: "SMB",
-    1433: "MSSQL",
-    1521: "Oracle",
-    3306: "MySQL",
-    3389: "RDP",
-    5432: "PostgreSQL",
-    8080: "HTTP-Proxy",
 }
 
 
@@ -165,6 +157,10 @@ async def threats_timeline(
         # Fallback: use func.date for broader compatibility
         date_expr = func.date(SecurityEvent.timestamp)
 
+    # Calculate cutoff timestamp based on the requested days lookback window
+    # to filter only security events occurring within the requested time boundary.
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+
     result = await db.execute(
         select(
             date_expr.label("event_date"),
@@ -176,6 +172,7 @@ async def threats_timeline(
         )
         .where(
             SecurityEvent.timestamp.isnot(None),
+            SecurityEvent.timestamp >= cutoff,
             SecurityEvent.org_id == current_user["org_id"]
         )
         .group_by(date_expr)
@@ -231,4 +228,155 @@ async def threats_top_ports(
         )
         for row in rows
     ]
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CENTRALIZED THREAT INTELLIGENCE ENDPOINTS (Read-Only, Tenant-Scoped)
+# ═══════════════════════════════════════════════════════════════════════════
+
+@router.get(
+    "/intel/summary",
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    summary="Threat intelligence indicator summary",
+    description="Returns configured static threat indicators and tenant-scoped observed indicator counts.",
+)
+async def threat_intel_summary(
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    summary = get_intel_summary()
+    org_id = current_user["org_id"]
+
+    high_risk_country_events = await db.scalar(
+        select(func.count(SecurityEvent.id)).where(
+            SecurityEvent.org_id == org_id,
+            SecurityEvent.country.in_(list(HIGH_RISK_COUNTRIES.keys())),
+        )
+    ) or 0
+
+    malicious_port_events = await db.scalar(
+        select(func.count(SecurityEvent.id)).where(
+            SecurityEvent.org_id == org_id,
+            SecurityEvent.destination_port.in_(list(MALICIOUS_PORTS.keys())),
+        )
+    ) or 0
+
+    distinct_threat_ips = await db.scalar(
+        select(func.count(func.distinct(SecurityEvent.source_ip))).where(
+            SecurityEvent.org_id == org_id,
+            SecurityEvent.label != "Normal",
+        )
+    ) or 0
+
+    return {
+        **summary,
+        "tenant_observed_telemetry": {
+            "org_id": org_id,
+            "high_risk_country_events": int(high_risk_country_events),
+            "malicious_port_events": int(malicious_port_events),
+            "distinct_threat_source_ips": int(distinct_threat_ips),
+        },
+    }
+
+
+@router.get(
+    "/intel/lookup",
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    summary="Threat intelligence indicator lookup",
+    description="Evaluate an IP, destination port, and/or country code against centralized static indicators and tenant-observed telemetry.",
+)
+async def threat_intel_lookup(
+    ip: Optional[str] = Query(None, description="IPv4 or IPv6 address to inspect"),
+    port: Optional[int] = Query(None, ge=1, le=65535, description="TCP/UDP port number (1-65535)"),
+    country: Optional[str] = Query(None, min_length=2, max_length=2, description="ISO 3166-1 alpha-2 country code"),
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    if ip is None and port is None and country is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Provide at least one indicator parameter: 'ip', 'port', or 'country'.",
+        )
+
+    results = []
+    org_id = current_user["org_id"]
+
+    if ip is not None:
+        try:
+            ip_res = lookup_ip(ip)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+        # Supplement static IP classification with tenant-scoped observed event/alert counts
+        observed_events = await db.scalar(
+            select(func.count(SecurityEvent.id)).where(
+                SecurityEvent.org_id == org_id,
+                SecurityEvent.source_ip == ip_res["matched_value"],
+            )
+        ) or 0
+        observed_alerts = await db.scalar(
+            select(func.count(Alert.id)).where(
+                Alert.org_id == org_id,
+                Alert.source_ip == ip_res["matched_value"],
+            )
+        ) or 0
+        ip_res["tenant_observations"] = {
+            "observed_events": int(observed_events),
+            "observed_alerts": int(observed_alerts),
+        }
+        results.append(ip_res)
+
+    if port is not None:
+        try:
+            results.append(lookup_port(port))
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+    if country is not None:
+        try:
+            results.append(lookup_country(country))
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+    return {
+        "indicators": results,
+        "source_type": "static_indicator",
+        "external_feed_verified": False,
+    }
+
+
+@router.get(
+    "/intel/enrich/{event_id}",
+    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    summary="Enrich a security event with threat intelligence indicators",
+    description="Runs centralized static threat intelligence enrichment on a tenant-scoped SecurityEvent.",
+)
+async def enrich_event_intel(
+    event_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    event = await db.scalar(
+        select(SecurityEvent).where(
+            SecurityEvent.id == event_id,
+            SecurityEvent.org_id == current_user["org_id"],
+        )
+    )
+    if not event:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Security event not found")
+
+    enrichment = enrich_event({
+        "source_ip": event.source_ip,
+        "destination_ip": event.destination_ip,
+        "destination_port": event.destination_port,
+        "country": event.country,
+    })
+
+    return {
+        "event_id": event.id,
+        "source_ip": event.source_ip,
+        "destination_port": event.destination_port,
+        "country": event.country,
+        **enrichment,
+    }
 

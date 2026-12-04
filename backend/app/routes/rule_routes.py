@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, asc, or_
+from sqlalchemy import select, desc, asc, or_, func, Integer
 from typing import Optional
 from datetime import datetime, timezone
 
@@ -16,84 +16,167 @@ from app.schemas.rule_history import (
     RuleExecutionHistoryResponse, RuleExecutionHistoryListResponse, RuleExecutionStatsResponse
 )
 from app.utils.pagination import paginate
-from sqlalchemy import func
+from app.services.threat_intel import HIGH_RISK_COUNTRIES
 
 router = APIRouter()
 
 async def ensure_default_rules(db: AsyncSession, org_id: int):
+    # Canonical AST definitions for the 5 system-seeded default rules
+    default_specs = [
+        {
+            "name": f"SSH Brute Force Detection (Org #{org_id})",
+            "description": "Detects multiple failed authentication attempts from a single source IP.",
+            "severity": "Critical",
+            "priority": "P1",
+            "category": "Authentication",
+            "conditions": {
+                "operator": "and",
+                "rules": [
+                    {"field": "event_type", "operator": "in", "value": ["login_failure", "ssh_brute_force"]},
+                    {"field": "failed_attempts", "operator": "gte", "value": 5},
+                ],
+            },
+            "legacy_conditions": {"event_type": "ssh_brute_force", "failed_attempts": 5},
+            "mitre_tactic": "Credential Access",
+            "mitre_technique": "T1110",
+            "legacy_mitre": ("Initial Access", "T1078"),
+        },
+        {
+            "name": f"Port Scanning Sweep (Org #{org_id})",
+            "description": "Flags rapid network port probes targeting non-standard destination ports.",
+            "severity": "High",
+            "priority": "P2",
+            "category": "Reconnaissance",
+            "conditions": {
+                "operator": "or",
+                "rules": [
+                    {"field": "event_type", "operator": "equals", "value": "port_scan"},
+                    {"field": "label", "operator": "contains", "value": "Port Scan"},
+                    {
+                        "operator": "and",
+                        "rules": [
+                            {"field": "event_type", "operator": "equals", "value": "network_connection"},
+                            {"field": "destination_port", "operator": "not_in", "value": [80, 443, 22, 53]},
+                        ],
+                    },
+                ],
+            },
+            "legacy_conditions": {"event_type": "port_scan"},
+            "mitre_tactic": "Reconnaissance",
+            "mitre_technique": "T1046",
+            "legacy_mitre": None,
+        },
+        {
+            "name": f"Data Exfiltration Burst (Org #{org_id})",
+            "description": "Monitors unusually large outbound data transfers (>=50MB) to external destinations.",
+            "severity": "Critical",
+            "priority": "P1",
+            "category": "Data Loss Prevention",
+            "conditions": {
+                "operator": "and",
+                "rules": [
+                    {"field": "event_type", "operator": "in", "value": ["data_transfer", "data_exfiltration", "file_access"]},
+                    {"field": "bytes_transferred", "operator": "gte", "value": 50000000},
+                ],
+            },
+            "legacy_conditions": {"event_type": "data_exfiltration", "bytes_transferred": 50000000},
+            "mitre_tactic": "Exfiltration",
+            "mitre_technique": "T1048",
+            "legacy_mitre": None,
+        },
+        {
+            "name": f"Privilege Escalation Attempt (Org #{org_id})",
+            "description": "Detects unauthorized administrative credential escalation and sudo command misuse.",
+            "severity": "Critical",
+            "priority": "P1",
+            "category": "Privilege Escalation",
+            "conditions": {
+                "operator": "or",
+                "rules": [
+                    {"field": "event_type", "operator": "in", "value": ["privilege_change", "privilege_escalation"]},
+                    {"field": "label", "operator": "contains", "value": "Privilege Escalation"},
+                ],
+            },
+            "legacy_conditions": {"event_type": "privilege_escalation"},
+            "mitre_tactic": "Privilege Escalation",
+            "mitre_technique": "T1548",
+            "legacy_mitre": None,
+        },
+        {
+            "name": f"High-Risk Geography Access (Org #{org_id})",
+            "description": "Triggers an anomaly alert on authentication requests originating from high-risk nations.",
+            "severity": "Medium",
+            "priority": "P3",
+            "category": "Anomaly",
+            "conditions": {"field": "country", "operator": "in", "value": sorted(HIGH_RISK_COUNTRIES.keys())},
+            "legacy_conditions": {"country_in": ["RU", "CN", "IR", "KP"]},
+            "mitre_tactic": "Initial Access",
+            "mitre_technique": "T1078",
+            "legacy_mitre": None,
+        },
+    ]
+
     count_res = await db.execute(select(func.count(DetectionRule.id)).where(DetectionRule.org_id == org_id))
     if (count_res.scalar() or 0) == 0:
         default_rules = [
             DetectionRule(
                 org_id=org_id,
-                name=f"SSH Brute Force Detection (Org #{org_id})",
-                description="Detects multiple failed SSH authentication attempts from a single source IP within a short timeframe.",
-                severity="Critical",
-                priority="P1",
-                category="Authentication",
+                name=spec["name"],
+                description=spec["description"],
+                severity=spec["severity"],
+                priority=spec["priority"],
+                category=spec["category"],
                 enabled=True,
-                conditions={"event_type": "ssh_brute_force", "failed_attempts": 5},
-                mitre_tactic="Initial Access",
-                mitre_technique="T1078",
-                created_at=datetime.now(timezone.utc)
-            ),
-            DetectionRule(
-                org_id=org_id,
-                name=f"Port Scanning Sweep (Org #{org_id})",
-                description="Flags rapid network port probes targeting consecutive destination ports on internal servers.",
-                severity="High",
-                priority="P2",
-                category="Reconnaissance",
-                enabled=True,
-                conditions={"event_type": "port_scan"},
-                mitre_tactic="Reconnaissance",
-                mitre_technique="T1046",
-                created_at=datetime.now(timezone.utc)
-            ),
-            DetectionRule(
-                org_id=org_id,
-                name=f"Data Exfiltration Burst (Org #{org_id})",
-                description="Monitors unusually large outbound data transfers (>50MB) to external non-standard IP destinations.",
-                severity="Critical",
-                priority="P1",
-                category="Data Loss Prevention",
-                enabled=True,
-                conditions={"event_type": "data_exfiltration", "bytes_transferred": 50000000},
-                mitre_tactic="Exfiltration",
-                mitre_technique="T1048",
-                created_at=datetime.now(timezone.utc)
-            ),
-            DetectionRule(
-                org_id=org_id,
-                name=f"Privilege Escalation Attempt (Org #{org_id})",
-                description="Detects unauthorized administrative credential escalation and sudo command misuse.",
-                severity="Critical",
-                priority="P1",
-                category="Privilege Escalation",
-                enabled=True,
-                conditions={"event_type": "privilege_escalation"},
-                mitre_tactic="Privilege Escalation",
-                mitre_technique="T1548",
-                created_at=datetime.now(timezone.utc)
-            ),
-            DetectionRule(
-                org_id=org_id,
-                name=f"High-Risk Geography Access (Org #{org_id})",
-                description="Triggers an anomaly alert on authentication requests originating from sanctioned or high-risk threat nations.",
-                severity="Medium",
-                priority="P3",
-                category="Anomaly",
-                enabled=True,
-                conditions={"country_in": ["RU", "CN", "IR", "KP"]},
-                mitre_tactic="Initial Access",
-                mitre_technique="T1078",
-                created_at=datetime.now(timezone.utc)
-            ),
+                conditions=spec["conditions"],
+                mitre_tactic=spec["mitre_tactic"],
+                mitre_technique=spec["mitre_technique"],
+                created_at=datetime.now(timezone.utc),
+            )
+            for spec in default_specs
         ]
         db.add_all(default_rules)
         try:
             await db.commit()
-        except Exception as e:
+        except Exception:
+            await db.rollback()
+        return
+
+    # Existing installation repair: only update unmodified system-seeded default rules
+    # (created_by IS None, exact legacy name, AND exact legacy invalid conditions).
+    # User-created or customized rules are never modified.
+    specs_by_name = {spec["name"]: spec for spec in default_specs}
+    existing_system_rules = (
+        await db.execute(
+            select(DetectionRule).where(
+                DetectionRule.org_id == org_id,
+                DetectionRule.created_by.is_(None),
+                DetectionRule.name.in_(list(specs_by_name.keys())),
+            )
+        )
+    ).scalars().all()
+
+    repaired = False
+    for rule in existing_system_rules:
+        spec = specs_by_name.get(rule.name)
+        if not spec:
+            continue
+        if rule.conditions == spec["legacy_conditions"]:
+            rule.conditions = spec["conditions"]
+            rule.updated_at = datetime.now(timezone.utc)
+            repaired = True
+        if (
+            spec["legacy_mitre"] is not None
+            and (rule.mitre_tactic, rule.mitre_technique) == spec["legacy_mitre"]
+        ):
+            rule.mitre_tactic = spec["mitre_tactic"]
+            rule.mitre_technique = spec["mitre_technique"]
+            rule.updated_at = datetime.now(timezone.utc)
+            repaired = True
+
+    if repaired:
+        try:
+            await db.commit()
+        except Exception:
             await db.rollback()
 
 
@@ -254,7 +337,7 @@ async def get_rule_stats(
     if not rule:
         raise HTTPException(status_code=404, detail="Detection rule not found")
 
-    # Aggregate stats
+    # Aggregate stats scoped strictly to the rule and caller's organization
     stats_query = select(
         func.count(RuleExecutionHistory.id).label("total_executions"),
         func.sum(func.cast(RuleExecutionHistory.matched, Integer)).label("total_matches"),
@@ -262,7 +345,10 @@ async def get_rule_stats(
         func.sum(func.cast(RuleExecutionHistory.status == 'failed', Integer)).label("total_failed"),
         func.sum(func.cast(RuleExecutionHistory.status == 'skipped', Integer)).label("total_skipped"),
         func.max(RuleExecutionHistory.execution_timestamp).label("last_exec")
-    ).where(RuleExecutionHistory.rule_id == rule_id)
+    ).where(
+        RuleExecutionHistory.rule_id == rule_id,
+        RuleExecutionHistory.org_id == current_user["org_id"]
+    )
     
     result = await db.execute(stats_query)
     row = result.first()

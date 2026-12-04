@@ -11,6 +11,7 @@ export function Signup() {
   const token = useAuthStore((state) => state.token);
   const setToken = useAuthStore((state) => state.setToken);
   const setUser = useAuthStore((state) => state.setUser);
+  const hydrateUser = useAuthStore((state) => state.hydrateUser);
 
   // Form State
   const [username, setUsername] = useState("");
@@ -85,11 +86,13 @@ export function Signup() {
 
       setToken(loginResp.data.access_token);
       setUser({
-        id: 0,
+        id: loginResp.data.user_id,
         is_active: true,
         username: loginResp.data.username,
         role: loginResp.data.role,
+        org_id: loginResp.data.org_id,
       });
+      await hydrateUser();
       navigate("/dashboard");
     } catch (err: any) {
       if (registeredSuccessfully) {

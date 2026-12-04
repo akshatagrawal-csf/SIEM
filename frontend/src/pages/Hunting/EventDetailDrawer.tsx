@@ -1,8 +1,9 @@
 import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
 import type { SecurityEventResponse } from "@/api/events";
 import { format, parseISO } from "date-fns";
-import { Network, Activity, Globe, Database, ArrowRightToLine, Bot } from "lucide-react";
+import { Network, Activity, Database, ArrowRightToLine, Bot, Shield } from "lucide-react";
 import { JsonViewer } from "./JsonViewer";
+import { useEventEnrichment } from "@/hooks/useThreatIntel";
 
 interface EventDetailDrawerProps {
   event: SecurityEventResponse | null;
@@ -11,6 +12,10 @@ interface EventDetailDrawerProps {
 }
 
 export function EventDetailDrawer({ event, open, onOpenChange }: EventDetailDrawerProps) {
+  const { data: enrichment, isLoading: enrichLoading, isError: enrichError } = useEventEnrichment(
+    open && event?.id ? event.id : null
+  );
+
   if (!event) return null;
 
   return (
@@ -155,6 +160,70 @@ export function EventDetailDrawer({ event, open, onOpenChange }: EventDetailDraw
                     <span className="text-orange-500 mr-2">{`>`}</span>
                     {event.recommendation || "[ No systemic instruction generated. Matrix output NULL. ]"}
                   </span>
+                  {event.rule_triggered && (
+                    <span className="text-[10px] text-[#06b6d4] mt-3 pt-2 border-t border-zinc-900 uppercase tracking-wider">
+                      Rule Triggered: {event.rule_triggered}
+                    </span>
+                  )}
+                </div>
+
+                {/* EVENT ENRICHMENT BLOCK */}
+                <div className="col-span-2 flex flex-col bg-[#050505] border border-zinc-900 p-5 gap-3">
+                  <div className="flex items-center justify-between border-b border-zinc-900 pb-2">
+                    <span className="text-[9px] text-[#06b6d4] uppercase tracking-widest flex items-center gap-2">
+                      <Shield className="w-3 h-3" /> Event Enrichment (Static Indicators)
+                    </span>
+                    {enrichment && (
+                      <span className="text-[9px] text-zinc-500 uppercase tracking-widest">
+                        External Feed Verified: {String(enrichment.external_feed_verified)}
+                      </span>
+                    )}
+                  </div>
+                  {enrichLoading ? (
+                    <span className="text-xs text-zinc-500 animate-pulse uppercase tracking-widest">
+                      // ENRICHING EVENT INDICATORS...
+                    </span>
+                  ) : enrichError ? (
+                    <span className="text-xs text-red-400">
+                      Failed to load threat indicator enrichment for event #{event.id}.
+                    </span>
+                  ) : enrichment ? (
+                    <div className="flex flex-col gap-3">
+                      <div className="flex flex-wrap gap-6 text-xs">
+                        <div>
+                          <span className="text-[9px] text-zinc-600 uppercase tracking-widest block">Highest Risk</span>
+                          <span className="text-[#f4f4f5] font-semibold">{enrichment.highest_risk_classification}</span>
+                        </div>
+                        <div>
+                          <span className="text-[9px] text-zinc-600 uppercase tracking-widest block">Static Matches</span>
+                          <span className="text-[#06b6d4] font-semibold">{enrichment.indicator_count}</span>
+                        </div>
+                        <div>
+                          <span className="text-[9px] text-zinc-600 uppercase tracking-widest block">Source Type</span>
+                          <span className="text-zinc-400">{enrichment.source_type}</span>
+                        </div>
+                      </div>
+                      {enrichment.matched_indicators.length === 0 ? (
+                        <span className="text-xs text-zinc-500">
+                          No static high-risk country or malicious port indicators matched this event.
+                        </span>
+                      ) : (
+                        <div className="space-y-2">
+                          {enrichment.matched_indicators.map((ind, idx) => (
+                            <div key={`${ind.indicator_type}-${ind.matched_value}-${idx}`} className="border border-zinc-800 bg-black p-3 text-xs flex flex-col gap-1">
+                              <div className="flex justify-between items-center">
+                                <span className="text-orange-400 uppercase font-semibold">
+                                  Static Indicator Match ({ind.indicator_type}): {ind.matched_value}
+                                </span>
+                                <span className="text-[10px] text-zinc-400 uppercase">{ind.risk_classification}</span>
+                              </div>
+                              <span className="text-zinc-400 text-[11px]">{ind.description}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="col-span-2 flex flex-col border border-zinc-800 bg-[#000] p-5">

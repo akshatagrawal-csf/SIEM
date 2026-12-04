@@ -111,7 +111,7 @@ export function ChainList({ chains, onSelectChain }: ChainListProps) {
                   <Network className="w-3 h-3 text-zinc-600" /> GRAPH TRACE ID: {chain.id}
                </span>
                <span className="hidden sm:block text-zinc-800">|</span>
-               <span>INIT: {safeParseDate(chain.start_time) ? format(new Date(chain.start_time), "yyyy.MM.dd // HH:mm") : "UNKNOWN"}</span>
+               <span>INIT: {(() => { const d = safeParseDate(chain.start_time); return d ? format(d, "yyyy.MM.dd // HH:mm") : "UNKNOWN"; })()}</span>
                <span className="hidden sm:block text-zinc-800">|</span>
                <span className="text-[#06b6d4]">{formatDuration(chain.start_time, chain.end_time)}</span>
              </div>

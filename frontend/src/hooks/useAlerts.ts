@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { fetchAlerts, fetchAlertDetail, updateAlertStatus, assignAlert, addAlertComment } from "@/api/alerts";
+import { fetchAlerts, fetchAlertDetail, updateAlertStatus, assignAlert, addAlertComment, fetchOrgUsers } from "@/api/alerts";
 import type { AlertFilters } from "@/api/alerts";
 
 export const useAlertsQuery = (filters: AlertFilters) => {
@@ -46,5 +46,12 @@ export const useAddAlertComment = () => {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["alerts", variables.id] });
     },
+  });
+};
+
+export const useOrgUsersQuery = () => {
+  return useQuery({
+    queryKey: ["orgUsers"],
+    queryFn: fetchOrgUsers,
   });
 };

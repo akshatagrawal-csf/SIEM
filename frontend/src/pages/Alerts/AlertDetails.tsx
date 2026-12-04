@@ -1,8 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
-import { useAlertDetailQuery, useUpdateAlertStatus, useAssignAlert, useAddAlertComment } from "@/hooks/useAlerts";
-import { ArrowLeft, RefreshCw, Copy, Send, User as UserIcon, Clock, AlertTriangle } from "lucide-react";
+import { useAlertDetailQuery, useUpdateAlertStatus, useAssignAlert, useAddAlertComment, useOrgUsersQuery } from "@/hooks/useAlerts";
+import { ArrowLeft, RefreshCw, Copy, Send, User as UserIcon, AlertTriangle } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
 
 /* =======================================================
@@ -14,6 +14,7 @@ function SeverityBadge({ severity }: { severity: string }) {
     high: "bg-orange-500/10 text-orange-500 border-orange-500/30",
     medium: "bg-yellow-500/10 text-yellow-500 border-yellow-500/30",
     low: "bg-[#06b6d4]/10 text-[#06b6d4] border-[#06b6d4]/30",
+    informational: "bg-zinc-500/10 text-zinc-400 border-zinc-500/30",
   };
   return (
     <span className={`px-2 py-0.5 text-[10px] uppercase tracking-widest border ${map[severity?.toLowerCase()] || "bg-zinc-900/50 text-zinc-400 border-zinc-800"}`}>
@@ -44,11 +45,14 @@ export function AlertDetails() {
   const { id } = useParams();
   const alertId = id as string;
   const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
 
   const { data: alert, isLoading, isError, refetch } = useAlertDetailQuery(alertId);
+  const { data: orgUsers, isLoading: usersLoading, isError: usersError } = useOrgUsersQuery();
   const [commentText, setCommentText] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
+  const canManageAlerts = ["manager", "admin"].includes((user?.role || "").toLowerCase());
   
   const updateStatus = useUpdateAlertStatus();
   const assignAlert = useAssignAlert();
@@ -60,7 +64,7 @@ export function AlertDetails() {
     { name: "Alerts", path: "/dashboard/alerts", active: true }, // Marked Active
     { name: "Detection Rules", path: "/dashboard/rules", active: false },
     { name: "Rule Analytics", path: "/dashboard/analytics", active: false },
-    { name: "Attack Chains", path: "/dashboard/chains", active: false },
+    { name: "Attack Chains", path: "/dashboard/analytics/attack-chains", active: false },
     { name: "Threat Hunting", path: "/dashboard/hunting", active: false },
     { name: "Incidents", path: "/dashboard/incidents", active: false },
     { name: "Settings", path: "/dashboard/settings", active: false },
@@ -134,7 +138,7 @@ export function AlertDetails() {
          </nav>
          <div className="mt-auto flex flex-col pt-8">
             <span className="text-[12px] text-zinc-500 mb-6 leading-[1.6] px-4 break-all underline underline-offset-4 decoration-zinc-800">
-              OPERATOR.SYSTEM<br/>CONNECTED
+              {user?.username || "Authenticated User"}
             </span>
             <button onClick={handleLogout} className="w-full bg-[#111] border border-red-500/30 text-[#d83535] hover:bg-red-500/10 font-semibold text-[11px] uppercase tracking-widest py-3 rounded-[2px] transition-colors">
               [ ABORT SESSION ]
@@ -204,7 +208,8 @@ export function AlertDetails() {
               <div className="w-1.5 h-1.5 rounded-full bg-current mr-2" /> RESOLVE
             </button>
             <button 
-              disabled={alert.status.toLowerCase() === 'closed' || updateStatus.isPending}
+              disabled={!canManageAlerts || alert.status.toLowerCase() === 'closed' || updateStatus.isPending}
+              title={!canManageAlerts ? "Requires manager or admin role" : undefined}
               onClick={() => handleStatusChange('close')}
               className="text-[10px] tracking-widest uppercase border border-zinc-800 bg-[#050505] px-4 py-1.5 hover:bg-zinc-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
             >
@@ -215,23 +220,44 @@ export function AlertDetails() {
           {/* Assigner */}
           <div className="flex items-center gap-3 w-full md:w-auto">
              <span className="text-[9px] text-zinc-600 tracking-[0.2em]">ROUTING /</span>
-             <div className="flex border border-zinc-800 bg-[#050505] overflow-hidden">
-               <select 
-                 className="bg-transparent text-[10px] uppercase text-zinc-400 tracking-wider px-3 py-1.5 outline-none appearance-none cursor-pointer border-r border-zinc-800 hover:text-white transition-colors min-w-[120px]"
-                 value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}
-               >
-                 <option value="" className="bg-[#050505]">Assign Vector...</option>
-                 <option value="1" className="bg-[#050505]">Root Admin</option>
-                 <option value="2" className="bg-[#050505]">SOC Analyst</option>
-               </select>
-               <button 
-                 disabled={!assigneeId || assignAlert.isPending} 
-                 onClick={handleAssign}
-                 className="bg-[#111] hover:bg-[#222] text-[#06b6d4] text-[10px] tracking-widest uppercase px-4 py-1.5 disabled:opacity-30 transition-colors"
-               >
-                 EXECUTE
-               </button>
-             </div>
+             {canManageAlerts ? (
+               <div className="flex border border-zinc-800 bg-[#050505] overflow-hidden">
+                 <select 
+                   className="bg-transparent text-[10px] uppercase text-zinc-400 tracking-wider px-3 py-1.5 outline-none appearance-none cursor-pointer border-r border-zinc-800 hover:text-white transition-colors min-w-[160px]"
+                   value={assigneeId}
+                   onChange={(e) => setAssigneeId(e.target.value)}
+                   disabled={usersLoading || usersError}
+                 >
+                   {usersLoading ? (
+                     <option value="" className="bg-[#050505]">Loading users...</option>
+                   ) : usersError ? (
+                     <option value="" className="bg-[#050505]">Failed to load users</option>
+                   ) : !orgUsers || orgUsers.length === 0 ? (
+                     <option value="" className="bg-[#050505]">No org users available</option>
+                   ) : (
+                     <>
+                       <option value="" className="bg-[#050505]">Assign Operator...</option>
+                       {orgUsers.map((orgUser) => (
+                         <option key={orgUser.id} value={String(orgUser.id)} className="bg-[#050505]">
+                           {orgUser.username} ({orgUser.role})
+                         </option>
+                       ))}
+                     </>
+                   )}
+                 </select>
+                 <button 
+                   disabled={!assigneeId || assignAlert.isPending || usersLoading || usersError} 
+                   onClick={handleAssign}
+                   className="bg-[#111] hover:bg-[#222] text-[#06b6d4] text-[10px] tracking-widest uppercase px-4 py-1.5 disabled:opacity-30 transition-colors"
+                 >
+                   EXECUTE
+                 </button>
+               </div>
+             ) : (
+               <span className="text-[10px] uppercase tracking-wider text-zinc-500 border border-zinc-900 bg-[#050505] px-3 py-1.5">
+                 MANAGER / ADMIN ONLY
+               </span>
+             )}
           </div>
 
         </div>
@@ -268,6 +294,22 @@ export function AlertDetails() {
                         <UserIcon className="w-3 h-3 text-zinc-600" />
                         {alert.assigned_to_username || "UNASSIGNED"}
                       </span>
+                   </div>
+                   <div className="flex flex-col">
+                      <span className="text-[9px] uppercase tracking-widest text-zinc-600 mb-1">MITRE_TACTIC</span>
+                      <span className="text-xs text-orange-400">{alert.mitre_tactic || "UNMAPPED"}</span>
+                   </div>
+                   <div className="flex flex-col">
+                      <span className="text-[9px] uppercase tracking-widest text-zinc-600 mb-1">MITRE_TECHNIQUE</span>
+                      <span className="text-xs text-[#f4f4f5]">{alert.mitre_technique || "UNMAPPED"}</span>
+                   </div>
+                   <div className="flex flex-col">
+                      <span className="text-[9px] uppercase tracking-widest text-zinc-600 mb-1">DEDUP_OCCURRENCES</span>
+                      <span className="text-xs text-[#06b6d4]">x{alert.dedup_count ?? 1}</span>
+                   </div>
+                   <div className="flex flex-col">
+                      <span className="text-[9px] uppercase tracking-widest text-zinc-600 mb-1">DETECTION_RULE_ID</span>
+                      <span className="text-xs text-zinc-300">{alert.rule_id ? `#${alert.rule_id}` : "AUTO / MANUAL"}</span>
                    </div>
                 </div>
              </div>
@@ -360,7 +402,11 @@ export function AlertDetails() {
                            </span>
                            <span className="text-sm font-semibold tracking-wide text-[#f4f4f5] uppercase">{evt.action}</span>
                            
-                           {evt.user_id && <span className="text-[10px] text-[#06b6d4] tracking-widest mt-1">ISSUED BY_ID:{evt.user_id}</span>}
+                           {(evt.actor_username || evt.actor_id) && (
+                             <span className="text-[10px] text-[#06b6d4] tracking-widest mt-1">
+                               ISSUED BY: {evt.actor_username || `ID:${evt.actor_id}`}
+                             </span>
+                           )}
                          </div>
                        ))}
                        

@@ -15,7 +15,6 @@ export function LandingPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frame2TextsRef = useRef<HTMLDivElement>(null);
   const frame3TextsRef = useRef<HTMLDivElement>(null);
-  const frame4TextsRef = useRef<HTMLDivElement>(null);
   const frame5TextsRef = useRef<HTMLDivElement>(null);
   const frame6TextsRef = useRef<HTMLDivElement>(null);
   const capabilitiesSectionRef = useRef<HTMLSelectElement>(null);
@@ -28,9 +27,9 @@ export function LandingPage() {
   const hoverTitleRef = useRef<HTMLHeadingElement>(null);
   const hoverDescRef = useRef<HTMLParagraphElement>(null);
 
-  const menuTl = useRef<gsap.core.Timeline>();
+  const menuTl = useRef<gsap.core.Timeline | undefined>(undefined);
 
-  const [activeCap, setActiveCap] = useState<{ title: string; desc: string }>({
+  const [activeCap] = useState<{ title: string; desc: string }>({
     title: "",
     desc: "",
   });

@@ -10,7 +10,7 @@ interface IncidentsTableProps {
 /* =======================================================
    BRUTALIST BADGES
    ======================================================= */
-function FlatBadge({ severity }: { severity: string }) {
+function SeverityBadge({ severity }: { severity: string }) {
   const map: Record<string, string> = {
     critical: "bg-[#d83535]/10 text-[#d83535] border-[#d83535]/30",
     high: "bg-orange-500/10 text-orange-500 border-orange-500/30",

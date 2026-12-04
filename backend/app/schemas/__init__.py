@@ -36,6 +36,7 @@ class TokenResponse(BaseModel):
     """POST /api/auth/login — response."""
     access_token: str
     token_type: str = "bearer"
+    user_id: int
     username: str
     role: str
     org_id: int
@@ -49,6 +50,35 @@ class UserResponse(BaseModel):
     created_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
+
+
+class CurrentUserResponse(BaseModel):
+    """GET /api/auth/me — authenticated user and organization context."""
+    id: int
+    username: str
+    role: str
+    org_id: int
+    org_name: Optional[str] = None
+    org_slug: Optional[str] = None
+    is_active: bool = True
+    created_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class OrgUserResponse(BaseModel):
+    """GET /api/auth/users — organization-scoped user list item."""
+    id: int
+    username: str
+    role: str
+
+    model_config = {"from_attributes": True}
+
+
+class WSTicketResponse(BaseModel):
+    """POST /api/auth/ws-ticket — short-lived single-use WebSocket ticket."""
+    ticket: str
+    expires_in: int
 
 
 # ═══════════════════════════════════════════

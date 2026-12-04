@@ -43,10 +43,10 @@ export const useRecentAlerts = (limit = 5) => {
   });
 };
 
-export const useLiveEvents = (limit = 10) => {
+export const useLiveEvents = (limit = 10, enablePollingFallback = true) => {
   return useQuery({
     queryKey: ["liveEvents", limit],
     queryFn: () => fetchLiveEvents(limit),
-    refetchInterval: 30000, // Auto refresh every 30 seconds
+    refetchInterval: enablePollingFallback ? 30000 : false, // REST fallback when WebSocket is not connected
   });
 };

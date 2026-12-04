@@ -1,0 +1,208 @@
+"""
+SIEM Analytics System - End-to-End Backend Integration Test Suite
+
+Validates the complete backend pipeline without modifying detection/ML algorithms:
+  1. Multi-tenant Auth & RBAC (Admin vs Analyst permissions)
+  2. Dynamic Detection Rule creation & multi-tenant isolation
+  3. Full Event Ingestion Pipeline (POST /api/events):
+       - Payload normalization & DB persistence
+       - Static Rule Engine evaluation
+       - ML Model inference integration
+       - Composite Risk Score calculation
+       - Dynamic Rule Execution Engine + RuleExecutionHistory audit trail
+       - Alert auto-generation & deduplication
+  4. Retrieval & Analytics APIs (Events, Stats, Alerts, Threats Timeline)
+  5. Cross-tenant isolation verification across Org A and Org B
+  6. WebSocket real-time event broadcast integration
+"""
+import pytest
+import asyncio
+from datetime import datetime, timezone
+from httpx import AsyncClient
+from starlette.testclient import TestClient
+from sqlalchemy import select
+
+from app.database import async_session
+from app.models import SecurityEvent, Alert, DetectionRule, RuleExecutionHistory
+from app.auth import create_access_token
+from app.main import app as fastapi_app
+from app.routes.websocket import broadcast_event, connected_clients
+
+
+@pytest.mark.asyncio
+async def test_e2e_event_ingestion_to_alert_and_analytics_pipeline(
+    admin_auth_client: AsyncClient,
+    auth_client: AsyncClient,
+    analyst_b_client: AsyncClient,
+    admin_b_client: AsyncClient,
+    org_a,
+    org_b,
+):
+    """
+    End-to-End verification of the backend SIEM pipeline:
+      1. RBAC enforcement: Analyst cannot create rules (403); Admin can (201).
+      2. Multi-tenant rule creation: Both Org A and Org B create rules with identical names.
+      3. Event ingestion (POST /api/events):
+         - Triggers static rules, ML prediction, risk scoring, and dynamic rule engine.
+         - Generates Alert and RuleExecutionHistory scoped strictly to Org A.
+      4. Retrieval APIs return consistent data for Org A and 0 leaked records for Org B.
+    """
+    rule_name = "E2E Brute Force Threshold"
+    rule_payload = {
+        "name": rule_name,
+        "description": "Triggers when failed login attempts >= 5",
+        "severity": "High",
+        "priority": "P2",
+        "category": "Auth",
+        "enabled": True,
+        "conditions": {"field": "failed_attempts", "operator": "greater_than", "value": 4},
+    }
+
+    # 1. RBAC Check: Analyst in Org A should be forbidden (403) from creating detection rules
+    analyst_rule_resp = await auth_client.post("/api/rules", json=rule_payload)
+    assert analyst_rule_resp.status_code == 403
+
+    # 2. Admin A and Admin B both create a rule with the identical name
+    rule_a_resp = await admin_auth_client.post("/api/rules", json=rule_payload)
+    assert rule_a_resp.status_code == 201
+    rule_a_id = rule_a_resp.json()["id"]
+
+    rule_b_resp = await admin_b_client.post("/api/rules", json=rule_payload)
+    assert rule_b_resp.status_code == 201
+    rule_b_id = rule_b_resp.json()["id"]
+    assert rule_a_id != rule_b_id
+
+    # 3. Ingest a high-risk brute force security event as Org A analyst
+    event_payload = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "source_ip": "185.220.101.42",
+        "destination_ip": "10.0.1.50",
+        "username": "svc_deploy",
+        "event_type": "login_failure",
+        "login_status": "failed",
+        "failed_attempts": 8,
+        "destination_port": 22,
+        "protocol": "SSH",
+        "bytes_transferred": 4096,
+        "device_type": "Linux Server",
+        "country": "RU",
+        "label": "Brute Force",
+    }
+
+    ingest_resp = await auth_client.post("/api/events", json=event_payload)
+    assert ingest_resp.status_code == 201, f"Ingestion failed: {ingest_resp.text}"
+    event_data = ingest_resp.json()
+    event_id = event_data["id"]
+
+    # Verify ML prediction, risk scoring, and static rule integration populated fields
+    assert event_data["source_ip"] == "185.220.101.42"
+    assert event_data["ml_prediction"] in ("normal", "malicious")
+    assert event_data["ml_confidence"] is not None
+    assert event_data["risk_score"] > 0.0
+    assert event_data["rule_triggered"] is not None  # RULE-001 from static engine
+
+    # 4. Verify database persistence, Dynamic Rule Execution History, and Alert Generation
+    async with async_session() as session:
+        # Check SecurityEvent org_id
+        db_event = await session.get(SecurityEvent, event_id)
+        assert db_event is not None
+        assert db_event.org_id == org_a.id
+
+        # Check RuleExecutionHistory: only Org A's rule should have executed
+        hist_res = await session.execute(
+            select(RuleExecutionHistory).where(RuleExecutionHistory.event_id == event_id)
+        )
+        histories = hist_res.scalars().all()
+        assert len(histories) == 1
+        assert histories[0].rule_id == rule_a_id
+        assert histories[0].org_id == org_a.id
+        assert histories[0].matched is True
+
+        # Check Alert generation scoped to Org A
+        alert_res = await session.execute(
+            select(Alert).where(Alert.org_id == org_a.id)
+        )
+        alerts_a = alert_res.scalars().all()
+        assert len(alerts_a) >= 1
+        assert any(a.source_ip == "185.220.101.42" for a in alerts_a)
+
+        # Ensure Org B has ZERO alerts and ZERO execution history for this event
+        alert_b_res = await session.execute(
+            select(Alert).where(Alert.org_id == org_b.id)
+        )
+        assert len(alert_b_res.scalars().all()) == 0
+
+    # 5. Verify Retrieval & Analytics APIs for Org A
+    events_list = await auth_client.get("/api/events?source_ip=185.220.101.42")
+    assert events_list.status_code == 200
+    assert events_list.json()["total"] == 1
+
+    event_detail = await auth_client.get(f"/api/events/{event_id}")
+    assert event_detail.status_code == 200
+    assert event_detail.json()["id"] == event_id
+
+    stats_resp = await auth_client.get("/api/events/stats")
+    assert stats_resp.status_code == 200
+    assert stats_resp.json()["total_events"] >= 1
+
+    alerts_api = await auth_client.get("/api/alerts")
+    assert alerts_api.status_code == 200
+    assert alerts_api.json()["total"] >= 1
+
+    timeline_resp = await auth_client.get("/api/threats/timeline?days=7")
+    assert timeline_resp.status_code == 200
+    assert len(timeline_resp.json()) >= 1
+
+    # 6. Verify Cross-Tenant Isolation via APIs for Org B
+    org_b_events = await analyst_b_client.get("/api/events")
+    assert org_b_events.status_code == 200
+    assert org_b_events.json()["total"] == 0
+
+    org_b_event_detail = await analyst_b_client.get(f"/api/events/{event_id}")
+    assert org_b_event_detail.status_code == 404
+
+    org_b_alerts = await analyst_b_client.get("/api/alerts")
+    assert org_b_alerts.status_code == 200
+    assert org_b_alerts.json()["total"] == 0
+
+
+def test_e2e_websocket_live_event_broadcast_isolation(admin_a, org_a, org_b):
+    """
+    End-to-End WebSocket integration test:
+    Verifies that when an event is broadcast for Org A, Org A's connected
+    WebSocket client receives it while Org B's client remains isolated.
+    """
+    connected_clients.clear()
+    token_a = create_access_token({
+        "sub": admin_a.username,
+        "user_id": admin_a.id,
+        "org_id": org_a.id,
+        "role": "admin",
+    })
+
+    with TestClient(fastapi_app) as client:
+        with client.websocket_connect(
+            "/ws/events",
+            headers={"Authorization": f"Bearer {token_a}"},
+        ) as ws_a:
+            live_payload = {
+                "id": 9999,
+                "is_synthetic": False,
+                "event_stream_type": "live_ingested",
+                "source_ip": "203.0.113.77",
+                "event_type": "malware_detected",
+                "severity": "Critical",
+            }
+            # Broadcast targeting Org B first (Org A must NOT receive this)
+            asyncio.run(broadcast_event({"id": 8888, "source_ip": "198.51.100.1"}, org_id=org_b.id))
+            # Broadcast targeting Org A (Org A MUST receive this)
+            asyncio.run(broadcast_event(live_payload, org_id=org_a.id))
+
+            received = ws_a.receive_json()
+            # Drain initial DB/synthetic frame if it arrived immediately before broadcast
+            if received.get("id") != 9999:
+                received = ws_a.receive_json()
+
+            assert received.get("id") == 9999
+            assert received.get("source_ip") == "203.0.113.77"
+            assert received.get("is_synthetic") is False

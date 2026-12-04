@@ -6,7 +6,8 @@ uvicorn[standard]==0.30.6
 sqlalchemy[asyncio]==2.0.32
 alembic==1.13.2
 aiosqlite==0.20.0
-# asyncpg — only needed for PostgreSQL (install separately in production)
+# asyncpg is required for PostgreSQL async connection in Docker and production
+asyncpg>=0.29.0
 
 # Authentication
 PyJWT==2.9.0
