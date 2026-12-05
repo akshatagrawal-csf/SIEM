@@ -19,6 +19,7 @@ from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
 
 from app.database import Base
+from app.utils.time_utils import utc_now
 
 
 class User(Base):
@@ -29,7 +30,7 @@ class User(Base):
     username = Column(String(100), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
     role = Column(String(20), default="analyst")  # analyst, admin, manager
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now)
 
     def __repr__(self):
         return f"<User(id={self.id}, username='{self.username}', role='{self.role}')>"
@@ -64,7 +65,7 @@ class SecurityEvent(Base):
     rule_triggered = Column(Text)
     recommendation = Column(Text)
     escalation = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now)
 
     # Relationships
     chain_stages = relationship("AttackChainStage", back_populates="event")
@@ -95,7 +96,7 @@ class AttackChain(Base):
     severity = Column(String(10))
     risk_score = Column(Float)
     status = Column(String(20), default="active")  # active, contained, resolved
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now)
 
     # Relationships
     stages = relationship("AttackChainStage", back_populates="chain", order_by="AttackChainStage.stage_number")
@@ -140,7 +141,7 @@ class ComplianceViolation(Base):
     policy = Column(String(100))
     severity = Column(String(10))
     status = Column(String(20), default="open")  # open, investigating, resolved
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now)
 
     def __repr__(self):
         return f"<ComplianceViolation(id={self.id}, type='{self.violation_type}', status='{self.status}')>"
@@ -163,7 +164,7 @@ class IncidentRecommendation(Base):
     recommendation = Column(Text)
     escalation_level = Column(String(20))  # Monitor, Investigate, Escalate, Isolate
     status = Column(String(20), default="pending")  # pending, in_progress, completed
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now)
 
     # Relationships
     event = relationship("SecurityEvent", back_populates="recommendations")
@@ -182,7 +183,7 @@ class MLModelMetric(Base):
     precision_score = Column(Float)
     recall = Column(Float)
     f1_score = Column(Float)
-    trained_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    trained_at = Column(DateTime, default=utc_now)
     is_active = Column(Boolean, default=False)
 
     def __repr__(self):

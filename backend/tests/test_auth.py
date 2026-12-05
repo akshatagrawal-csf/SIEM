@@ -272,3 +272,92 @@ async def test_org_scoped_user_listing_and_alert_assignment(
         headers=admin_auth_headers,
     )
     assert assign_cross.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_registration_and_event_timestamps_are_utc_naive_for_asyncpg(client):
+    """
+    PostgreSQL asyncpg rejects offset-aware datetimes for TIMESTAMP WITHOUT TIME ZONE
+    columns. Verify registration, /me, and event ingestion bind only naive UTC datetimes.
+    """
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import event, select
+    import app.database as app_db
+    from app.models import User, Organization, OrganizationMembership, SecurityEvent
+    from app.models.alert import Alert
+    from app.utils.rate_limit import auth_rate_limiter
+    from app.utils.time_utils import utc_now, to_utc_naive
+
+    auth_rate_limiter._buckets.clear()
+
+    assert utc_now().tzinfo is None
+    ist = timezone(timedelta(hours=5, minutes=30))
+    assert to_utc_naive(datetime(2026, 12, 5, 19, 30, tzinfo=ist)) == datetime(2026, 12, 5, 14, 0)
+
+    def _reject_aware_datetimes(conn, cursor, statement, parameters, context, executemany):
+        params = parameters if isinstance(parameters, (list, tuple)) else [parameters]
+        for p in params:
+            vals = p.values() if isinstance(p, dict) else (p if isinstance(p, (list, tuple)) else [p])
+            for v in vals:
+                if isinstance(v, datetime) and v.tzinfo is not None:
+                    raise AssertionError(
+                        f"Offset-aware datetime {v!r} passed to TIMESTAMP WITHOUT TIME ZONE SQL: {statement}"
+                    )
+
+    event.listen(app_db.engine.sync_engine, "before_cursor_execute", _reject_aware_datetimes)
+    try:
+        reg = await client.post(
+            "/api/auth/register",
+            json={
+                "username": "neon_pg_user",
+                "password": "StrongPassword123!",
+                "org_name": "Neon PG Org",
+                "org_slug": "neon-pg-org",
+            },
+        )
+        assert reg.status_code == 201
+
+        login = await client.post(
+            "/api/auth/login",
+            json={"username": "neon_pg_user", "password": "StrongPassword123!"},
+        )
+        assert login.status_code == 200
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+        me = await client.get("/api/auth/me", headers=headers)
+        assert me.status_code == 200
+
+        ev = await client.post(
+            "/api/events",
+            json={
+                "timestamp": "2026-12-05T14:00:00Z",
+                "source_ip": "198.51.100.88",
+                "event_type": "privilege_escalation",
+                "severity": "High",
+                "label": "Privilege Escalation",
+            },
+            headers=headers,
+        )
+        assert ev.status_code == 201
+    finally:
+        event.remove(app_db.engine.sync_engine, "before_cursor_execute", _reject_aware_datetimes)
+
+    async with app_db.async_session() as session:
+        user = await session.scalar(select(User).where(User.username == "neon_pg_user"))
+        org = await session.scalar(select(Organization).where(Organization.slug == "neon-pg-org"))
+        mem = await session.scalar(
+            select(OrganizationMembership).where(OrganizationMembership.user_id == user.id)
+        )
+        sec_ev = await session.scalar(
+            select(SecurityEvent).where(SecurityEvent.org_id == org.id)
+        )
+        alert = await session.scalar(select(Alert).where(Alert.org_id == org.id))
+
+        assert user.created_at.tzinfo is None
+        assert org.created_at.tzinfo is None
+        assert org.updated_at.tzinfo is None
+        assert mem.joined_at.tzinfo is None
+        assert sec_ev.timestamp.tzinfo is None
+        assert sec_ev.created_at.tzinfo is None
+        assert alert.created_at.tzinfo is None
+        assert alert.updated_at.tzinfo is None

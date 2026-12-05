@@ -2,8 +2,8 @@ from sqlalchemy import (
     Column, Integer, String, DateTime, ForeignKey, Index
 )
 from sqlalchemy.orm import relationship
-from datetime import datetime, timezone
 from app.database import Base
+from app.utils.time_utils import utc_now
 
 class Organization(Base):
     """SIEM Tenant Organization."""
@@ -13,8 +13,8 @@ class Organization(Base):
     name = Column(String(100), nullable=False)
     slug = Column(String(100), unique=True, nullable=False, index=True)
     status = Column(String(20), default="active")  # active, suspended
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     # Relationships
     memberships = relationship("OrganizationMembership", back_populates="organization", cascade="all, delete-orphan")
@@ -31,7 +31,7 @@ class OrganizationMembership(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     org_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
     role = Column(String(20), nullable=False, default="analyst")  # owner, admin, analyst
-    joined_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    joined_at = Column(DateTime, default=utc_now)
 
     # Relationships
     user = relationship("User", back_populates="memberships")

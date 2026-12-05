@@ -6,13 +6,14 @@ assignment with username-resolved audit trails, and comment management.
 """
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_
-from datetime import datetime, timezone, timedelta
+from datetime import timedelta
 from typing import Optional
 from fastapi import HTTPException, status
 
 from app.models.alert import Alert, AlertComment
 from app.models import SecurityEvent, User
 from app.utils.audit import log_alert_action
+from app.utils.time_utils import utc_now
 
 # ── System Actor ──────────────────────────────────────────────────────────────
 # Used for automatically generated actions (e.g. rule-triggered alerts).
@@ -98,7 +99,7 @@ async def create_or_dedup_alert(
     dedup_key = f"{rule_id or 'none'}_{source_ip or 'none'}_{title}"
 
     # Check for dedup within window
-    cutoff = datetime.now(timezone.utc) - timedelta(minutes=dedup_window_minutes)
+    cutoff = utc_now() - timedelta(minutes=dedup_window_minutes)
 
     query = select(Alert).where(
         and_(
@@ -114,7 +115,7 @@ async def create_or_dedup_alert(
 
     if existing_alert:
         existing_alert.dedup_count += 1
-        existing_alert.updated_at = datetime.now(timezone.utc)
+        existing_alert.updated_at = utc_now()
 
         # Escalate severity/priority if the newly deduplicated event is more severe
         if SEVERITY_RANK.get(severity, 0) > SEVERITY_RANK.get(existing_alert.severity, 0):
@@ -193,14 +194,14 @@ async def change_alert_status(
     validate_transition(old_status, new_status)
 
     alert.status = new_status
-    alert.updated_at = datetime.now(timezone.utc)
+    alert.updated_at = utc_now()
 
     if new_status == "acknowledged":
-        alert.acknowledged_at = datetime.now(timezone.utc)
+        alert.acknowledged_at = utc_now()
     elif new_status == "resolved":
-        alert.resolved_at = datetime.now(timezone.utc)
+        alert.resolved_at = utc_now()
     elif new_status == "closed":
-        alert.closed_at = datetime.now(timezone.utc)
+        alert.closed_at = utc_now()
 
     log_alert_action(
         session=session,
@@ -228,14 +229,14 @@ async def assign_alert(
     new_assignee_name = await _resolve_username(session, user_id)
 
     alert.assigned_to = user_id
-    alert.assigned_at = datetime.now(timezone.utc)
+    alert.assigned_at = utc_now()
 
     # Auto-acknowledge on first assignment if still in 'new' state
     if alert.status == "new":
         alert.status = "acknowledged"
-        alert.acknowledged_at = datetime.now(timezone.utc)
+        alert.acknowledged_at = utc_now()
 
-    alert.updated_at = datetime.now(timezone.utc)
+    alert.updated_at = utc_now()
 
     log_alert_action(
         session=session,

@@ -2,8 +2,8 @@ from sqlalchemy import (
     Column, Integer, String, Text, DateTime, ForeignKey, Index
 )
 from sqlalchemy.orm import relationship
-from datetime import datetime, timezone
 from app.database import Base
+from app.utils.time_utils import utc_now
 
 class Alert(Base):
     """Actionable alerts generated from security events or manually."""
@@ -37,8 +37,8 @@ class Alert(Base):
     dedup_key = Column(String(255), nullable=True, index=True)
     dedup_count = Column(Integer, default=1)
     
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     # Relationships
     comments = relationship("AlertComment", back_populates="alert", cascade="all, delete-orphan")
@@ -66,7 +66,7 @@ class AlertComment(Base):
     alert_id = Column(Integer, ForeignKey("alerts.id"), nullable=False, index=True)
     author_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     content = Column(Text, nullable=False)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now)
 
     # Relationships
     alert = relationship("Alert", back_populates="comments")
@@ -87,7 +87,7 @@ class AlertHistory(Base):
     old_value = Column(String(100), nullable=True)
     new_value = Column(String(100), nullable=True)
     details = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now)
 
     # Relationships
     alert = relationship("Alert", back_populates="history")

@@ -11,9 +11,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, case, cast, String
 from typing import Optional
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from app.database import get_db
+from app.utils.time_utils import utc_now
 from app.models import SecurityEvent, Alert
 from app.schemas import PortTargetItem
 from app.auth import get_current_user, require_role
@@ -159,7 +160,7 @@ async def threats_timeline(
 
     # Calculate cutoff timestamp based on the requested days lookback window
     # to filter only security events occurring within the requested time boundary.
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    cutoff = utc_now() - timedelta(days=days)
 
     result = await db.execute(
         select(

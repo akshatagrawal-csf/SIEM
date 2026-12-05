@@ -10,11 +10,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import datetime
 import math
 import logging
 
 from app.database import get_db
+from app.utils.time_utils import utc_now, to_utc_naive
 from app.models import SecurityEvent
 from app.schemas import SecurityEventResponse, EventListResponse, EventStatsResponse, SecurityEventCreate
 from app.auth import get_current_user, require_role
@@ -42,7 +43,9 @@ async def create_event(
 ):
     event_dict = event_data.model_dump()
     if not event_dict.get("timestamp"):
-        event_dict["timestamp"] = datetime.now(timezone.utc)
+        event_dict["timestamp"] = utc_now()
+    else:
+        event_dict["timestamp"] = to_utc_naive(event_dict["timestamp"])
 
     # 1. Rule Engine Evaluation
     triggered_rules = evaluate_event(event_dict)
@@ -198,13 +201,13 @@ async def get_events(
         conditions.append(SecurityEvent.label == label)
     if date_from:
         try:
-            dt_from = datetime.fromisoformat(date_from)
+            dt_from = to_utc_naive(datetime.fromisoformat(date_from))
             conditions.append(SecurityEvent.timestamp >= dt_from)
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid date_from format. Use ISO 8601.")
     if date_to:
         try:
-            dt_to = datetime.fromisoformat(date_to)
+            dt_to = to_utc_naive(datetime.fromisoformat(date_to))
             conditions.append(SecurityEvent.timestamp <= dt_to)
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid date_to format. Use ISO 8601.")

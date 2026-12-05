@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Index
 from sqlalchemy.orm import relationship
-from datetime import datetime, timezone
 from app.database import Base
+from app.utils.time_utils import utc_now
 
 class RuleExecutionHistory(Base):
     """Immutable audit trail for detection rule evaluations."""
@@ -12,7 +12,7 @@ class RuleExecutionHistory(Base):
     rule_id = Column(Integer, ForeignKey("detection_rules.id"), nullable=False, index=True)
     event_id = Column(Integer, ForeignKey("security_events.id"), nullable=False, index=True)
     
-    execution_timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+    execution_timestamp = Column(DateTime, default=utc_now, index=True)
     execution_time_ms = Column(Float, nullable=False)
     
     matched = Column(Boolean, nullable=False, index=True)

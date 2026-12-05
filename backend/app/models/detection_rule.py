@@ -2,8 +2,8 @@ from sqlalchemy import (
     Column, Integer, String, Text, DateTime, Boolean, ForeignKey, Index, JSON, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
-from datetime import datetime, timezone
 from app.database import Base
+from app.utils.time_utils import utc_now
 
 class DetectionRule(Base):
     """Detection rules used to evaluate security events and generate alerts."""
@@ -26,8 +26,8 @@ class DetectionRule(Base):
     
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
     
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=utc_now, index=True)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     # Relationships
     author = relationship("User", foreign_keys=[created_by])

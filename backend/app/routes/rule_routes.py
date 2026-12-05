@@ -2,9 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, asc, or_, func, Integer
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import datetime
 
 from app.database import get_db
+from app.utils.time_utils import utc_now, to_utc_naive
 from app.auth import require_role
 from app.models.detection_rule import DetectionRule
 from app.schemas.detection_rule import (
@@ -130,7 +131,7 @@ async def ensure_default_rules(db: AsyncSession, org_id: int):
                 conditions=spec["conditions"],
                 mitre_tactic=spec["mitre_tactic"],
                 mitre_technique=spec["mitre_technique"],
-                created_at=datetime.now(timezone.utc),
+                created_at=utc_now(),
             )
             for spec in default_specs
         ]
@@ -162,7 +163,7 @@ async def ensure_default_rules(db: AsyncSession, org_id: int):
             continue
         if rule.conditions == spec["legacy_conditions"]:
             rule.conditions = spec["conditions"]
-            rule.updated_at = datetime.now(timezone.utc)
+            rule.updated_at = utc_now()
             repaired = True
         if (
             spec["legacy_mitre"] is not None
@@ -170,7 +171,7 @@ async def ensure_default_rules(db: AsyncSession, org_id: int):
         ):
             rule.mitre_tactic = spec["mitre_tactic"]
             rule.mitre_technique = spec["mitre_technique"]
-            rule.updated_at = datetime.now(timezone.utc)
+            rule.updated_at = utc_now()
             repaired = True
 
     if repaired:
@@ -267,9 +268,9 @@ async def list_global_history(
     if matched is not None:
         query = query.where(RuleExecutionHistory.matched == matched)
     if start_date:
-        query = query.where(RuleExecutionHistory.execution_timestamp >= start_date)
+        query = query.where(RuleExecutionHistory.execution_timestamp >= to_utc_naive(start_date))
     if end_date:
-        query = query.where(RuleExecutionHistory.execution_timestamp <= end_date)
+        query = query.where(RuleExecutionHistory.execution_timestamp <= to_utc_naive(end_date))
         
     items, total, total_pages = await paginate(db, query, page, page_size)
     
@@ -492,7 +493,7 @@ async def update_rule(
     for key, value in update_data.items():
         setattr(rule, key, value)
         
-    rule.updated_at = datetime.now(timezone.utc)
+    rule.updated_at = utc_now()
     
     await db.commit()
     await db.refresh(rule)
