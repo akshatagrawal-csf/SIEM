@@ -5,8 +5,9 @@ Endpoints:
   GET /api/attack-chains       → List detected attack chains
   GET /api/attack-chains/{id}  → Get single attack chain details with stages
 """
+import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from typing import Optional
+from typing import Optional, Dict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -18,6 +19,7 @@ from app.schemas import AttackChainResponse, AttackChainListResponse, AttackChai
 from app.services.attack_correlation import correlate_events
 
 router = APIRouter()
+_org_chain_locks: Dict[int, asyncio.Lock] = {}
 
 
 
@@ -157,6 +159,114 @@ async def update_attack_chain_status(
     return AttackChainResponse.model_validate(chain)
 
 
+async def sync_attack_chains_for_org(db: AsyncSession, org_id: int) -> list[int]:
+    """Correlate qualifying suspicious events for an organization and persist/extend AttackChain records."""
+    lock = _org_chain_locks.setdefault(org_id, asyncio.Lock())
+    async with lock:
+        evt_result = await db.execute(
+            select(SecurityEvent)
+            .where(
+                SecurityEvent.label != "Normal",
+                SecurityEvent.org_id == org_id,
+            )
+            .order_by(SecurityEvent.timestamp.asc())
+        )
+        events = evt_result.scalars().all()
+
+        event_dicts = [
+            {
+                "id": e.id,
+                "timestamp": e.timestamp,
+                "source_ip": e.source_ip,
+                "destination_ip": e.destination_ip,
+                "device_type": e.device_type,
+                "username": e.username,
+                "event_type": e.event_type,
+                "severity": e.severity,
+                "label": e.label,
+                "risk_score": e.risk_score,
+                "rule_triggered": e.rule_triggered,
+                "ml_prediction": e.ml_prediction,
+            }
+            for e in events
+        ]
+
+        correlated_chains = correlate_events(event_dicts)
+        persisted_chain_ids: list[int] = []
+
+        for chain_data in correlated_chains:
+            stages_data = chain_data.pop("stages", [])
+
+            existing_res = await db.execute(
+                select(AttackChain)
+                .options(selectinload(AttackChain.stages))
+                .where(
+                    AttackChain.org_id == org_id,
+                    AttackChain.source_ip == chain_data["source_ip"],
+                    AttackChain.start_time == chain_data["start_time"],
+                )
+            )
+            existing_chain = existing_res.scalar_one_or_none()
+
+            if existing_chain is not None:
+                existing_event_ids = {s.event_id for s in existing_chain.stages if s.event_id is not None}
+                existing_stage_nums = {s.stage_number for s in existing_chain.stages}
+                if existing_chain.end_time == chain_data["end_time"] and len(existing_chain.stages) >= len(stages_data):
+                    continue
+
+                existing_chain.name = chain_data["name"]
+                existing_chain.end_time = chain_data["end_time"]
+                existing_chain.severity = chain_data["severity"]
+                existing_chain.risk_score = chain_data["risk_score"]
+                for stage_info in stages_data:
+                    ev_id = stage_info.get("event_id")
+                    if stage_info["stage_number"] not in existing_stage_nums and (ev_id is None or ev_id not in existing_event_ids):
+                        db.add(
+                            AttackChainStage(
+                                org_id=org_id,
+                                chain_id=existing_chain.id,
+                                stage_number=stage_info["stage_number"],
+                                attack_type=stage_info["attack_type"],
+                                timestamp=stage_info["timestamp"],
+                                description=stage_info["description"],
+                                severity=stage_info["severity"],
+                                event_id=ev_id,
+                            )
+                        )
+                persisted_chain_ids.append(existing_chain.id)
+                continue
+
+            new_chain = AttackChain(org_id=org_id, **chain_data)
+            db.add(new_chain)
+            await db.flush()
+
+            for stage_info in stages_data:
+                db.add(
+                    AttackChainStage(
+                        org_id=org_id,
+                        chain_id=new_chain.id,
+                        stage_number=stage_info["stage_number"],
+                        attack_type=stage_info["attack_type"],
+                        timestamp=stage_info["timestamp"],
+                        description=stage_info["description"],
+                        severity=stage_info["severity"],
+                        event_id=stage_info.get("event_id"),
+                    )
+                )
+            persisted_chain_ids.append(new_chain.id)
+
+        await db.commit()
+
+    if persisted_chain_ids:
+        try:
+            from app.routes.websocket import broadcast_event
+            await broadcast_event({"type": "CHAIN_UPDATED", "data": persisted_chain_ids}, org_id=org_id)
+        except Exception:
+            pass
+
+    return persisted_chain_ids
+
+
 @router.post(
     "/correlate",
     response_model=AttackChainListResponse,
@@ -169,97 +279,8 @@ async def trigger_correlation(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
-    # Fetch non-normal security events
-    evt_result = await db.execute(
-        select(SecurityEvent)
-        .where(
-            SecurityEvent.label != "Normal",
-            SecurityEvent.org_id == current_user["org_id"]
-        )
-        .order_by(SecurityEvent.timestamp.asc())
-    )
-    events = evt_result.scalars().all()
-
-    event_dicts = [
-        {
-            "id": e.id,
-            "timestamp": e.timestamp,
-            "source_ip": e.source_ip,
-            "destination_ip": e.destination_ip,
-            "username": e.username,
-            "event_type": e.event_type,
-            "severity": e.severity,
-            "label": e.label,
-            "risk_score": e.risk_score,
-        }
-        for e in events
-    ]
-
-    correlated_chains = correlate_events(event_dicts)
-    persisted_chain_ids = []
-
-    for chain_data in correlated_chains:
-        stages_data = chain_data.pop("stages", [])
-
-        # Deduplicate against existing chains for the same tenant, source_ip, and start_time
-        existing_res = await db.execute(
-            select(AttackChain)
-            .options(selectinload(AttackChain.stages))
-            .where(
-                AttackChain.org_id == current_user["org_id"],
-                AttackChain.source_ip == chain_data["source_ip"],
-                AttackChain.start_time == chain_data["start_time"],
-            )
-        )
-        existing_chain = existing_res.scalar_one_or_none()
-
-        if existing_chain is not None:
-            # If the window has not grown, skip creating or modifying anything
-            if existing_chain.end_time == chain_data["end_time"] and len(existing_chain.stages) >= len(stages_data):
-                continue
-
-            # Otherwise extend the existing chain with newly arrived stages in the same window
-            existing_chain.end_time = chain_data["end_time"]
-            existing_chain.severity = chain_data["severity"]
-            existing_chain.risk_score = chain_data["risk_score"]
-            existing_stage_count = len(existing_chain.stages)
-            for stage_info in stages_data:
-                if stage_info["stage_number"] > existing_stage_count:
-                    db.add(
-                        AttackChainStage(
-                            org_id=current_user["org_id"],
-                            chain_id=existing_chain.id,
-                            stage_number=stage_info["stage_number"],
-                            attack_type=stage_info["attack_type"],
-                            timestamp=stage_info["timestamp"],
-                            description=stage_info["description"],
-                            severity=stage_info["severity"],
-                            event_id=stage_info.get("event_id"),
-                        )
-                    )
-            persisted_chain_ids.append(existing_chain.id)
-            continue
-
-        new_chain = AttackChain(org_id=current_user["org_id"], **chain_data)
-        db.add(new_chain)
-        await db.flush()  # assign id
-
-        for stage_info in stages_data:
-            stage = AttackChainStage(
-                org_id=current_user["org_id"],
-                chain_id=new_chain.id,
-                stage_number=stage_info["stage_number"],
-                attack_type=stage_info["attack_type"],
-                timestamp=stage_info["timestamp"],
-                description=stage_info["description"],
-                severity=stage_info["severity"],
-                event_id=stage_info.get("event_id"),
-            )
-            db.add(stage)
-        persisted_chain_ids.append(new_chain.id)
-
     try:
-        await db.commit()
+        persisted_chain_ids = await sync_attack_chains_for_org(db, current_user["org_id"])
     except Exception as e:
         await db.rollback()
         raise HTTPException(
@@ -267,14 +288,8 @@ async def trigger_correlation(
             detail=f"Failed to save correlated attack chains: {str(e)}",
         )
 
-    # Re-query newly created or updated chains with loaded stages
     result_chains = []
     if persisted_chain_ids:
-        try:
-            from app.routes.websocket import broadcast_event
-            await broadcast_event({"type": "CHAIN_UPDATED", "data": persisted_chain_ids}, org_id=current_user["org_id"])
-        except Exception:
-            pass
         res = await db.execute(
             select(AttackChain)
             .options(selectinload(AttackChain.stages))

@@ -418,3 +418,75 @@ async def test_utc_timestamp_z_serialization_and_ist_preservation(auth_client: A
     newest_alert = alerts_resp.json()["alerts"][0]
     assert newest_alert["created_at"].endswith("Z")
     assert newest_alert["updated_at"].endswith("Z")
+
+
+@pytest.mark.asyncio
+async def test_attack_chain_auto_correlation_and_noise_filtering(auth_client: AsyncClient):
+    """
+    Verify:
+      1. Multiple normal browsing http_request events do NOT create fake attack chains.
+      2. A single isolated suspicious event does NOT create a multi-stage attack chain.
+      3. Two+ related suspicious events from the same IP auto-correlate into an AttackChain with MITRE context.
+    """
+    # 1. Normal browsing events -> 0 chains
+    for i in range(3):
+        r = await auth_client.post(
+            "/api/events",
+            json={
+                "source_ip": "198.51.100.90",
+                "event_type": "http_request",
+                "severity": "Low",
+                "label": f"HTTP 200 /rest/products/{i}",
+            },
+        )
+        assert r.status_code == 201
+
+    chains_after_normal = await auth_client.get("/api/attack-chains?search=198.51.100.90")
+    assert chains_after_normal.status_code == 200
+    assert chains_after_normal.json()["total"] == 0
+
+    # 2. Single isolated suspicious event -> 0 chains
+    iso_resp = await auth_client.post(
+        "/api/events",
+        json={
+            "source_ip": "198.51.100.91",
+            "event_type": "web_exploit_probe",
+            "severity": "High",
+            "label": "Web Exploit: /rest/products/se",
+        },
+    )
+    assert iso_resp.status_code == 201
+    chains_after_single = await auth_client.get("/api/attack-chains?search=198.51.100.91")
+    assert chains_after_single.status_code == 200
+    assert chains_after_single.json()["total"] == 0
+
+    # 3. Second suspicious event from same IP -> auto-correlates into a 2-stage AttackChain
+    second_resp = await auth_client.post(
+        "/api/events",
+        json={
+            "source_ip": "198.51.100.91",
+            "event_type": "login_failure",
+            "login_status": "failed",
+            "failed_attempts": 5,
+            "severity": "High",
+            "label": "Auth Fail(401):/rest/user/logi",
+        },
+    )
+    assert second_resp.status_code == 201
+
+    chains_resp = await auth_client.get("/api/attack-chains?search=198.51.100.91")
+    assert chains_resp.status_code == 200
+    data = chains_resp.json()
+    assert data["total"] == 1
+    chain = data["chains"][0]
+    assert chain["source_ip"] == "198.51.100.91"
+    assert len(chain["stages"]) == 2
+    assert chain["stages"][0]["stage_number"] == 1
+    assert chain["stages"][1]["stage_number"] == 2
+    assert "T1190" in chain["stages"][0]["description"]
+    assert "T1110" in chain["stages"][1]["description"]
+
+    # Also verify auto-generated alert carries MITRE metadata
+    alerts_resp = await auth_client.get("/api/alerts?search=198.51.100.91")
+    assert alerts_resp.status_code == 200
+    assert any(a["mitre_technique"] == "T1190" for a in alerts_resp.json()["alerts"])

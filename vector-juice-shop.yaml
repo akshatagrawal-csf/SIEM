@@ -15,8 +15,10 @@ transforms:
     inputs:
       - juice_shop_logs
     source: |
+      raw_message = string!(.message)
       parsed = parse_apache_log!(.message, "combined")
       path_str = to_string(parsed.path)
+      request_target = downcase(raw_message)
       down_path = downcase(path_str)
       status_code = to_int(parsed.status)
       bytes_val = to_int(parsed.size)
@@ -27,9 +29,8 @@ transforms:
       severity = "Low"
       label = truncate("HTTP " + to_string(status_code) + " " + path_str, limit: 30)
 
-      if contains(down_path, "union") || contains(down_path, "' or") || contains(down_path, "%27") || contains(down_path, "1=1") || contains(down_path, "/administration") || contains(down_path, "/.env") || contains(down_path, "/ftp") || contains(down_path, "..") {
+      if contains(request_target, "union") || contains(request_target, "'%20or") || contains(request_target, "' or") || contains(request_target, "%27") || contains(request_target, "1=1") || contains(down_path, "/administration") || contains(down_path, "/.env") || contains(down_path, "/ftp") || contains(down_path, "..") {
         event_type = "web_exploit_probe"
-        login_status = "none"
         severity = "High"
         label = truncate("Web Exploit: " + path_str, limit: 30)
       } else if status_code == 401 || status_code == 403 || (contains(down_path, "/rest/user/login") && status_code >= 400) {
@@ -40,7 +41,6 @@ transforms:
         label = truncate("Auth Fail(" + to_string(status_code) + "):" + path_str, limit: 30)
       } else if status_code == 404 {
         event_type = "http_request"
-        login_status = "none"
         severity = "Low"
         label = truncate("Recon 404: " + path_str, limit: 30)
       }
@@ -79,7 +79,6 @@ sinks:
     type: http
     inputs:
       - serialize_for_sentrix
-    # Deployed SentriX backend on Render
     uri: "https://sentrix-backend-4t40.onrender.com/api/events"
     method: post
     request:

@@ -179,6 +179,7 @@ async def create_event(
     if new_event.severity in ["High", "Critical"] and exec_stats.get("matched", 0) == 0:
         try:
             alert_title = f"{new_event.label or new_event.event_type} detected"
+            primary_rule = triggered_rules[0] if triggered_rules else {}
             await create_or_dedup_alert(
                 session=db,
                 org_id=new_event.org_id,
@@ -190,12 +191,30 @@ async def create_event(
                 event_id=new_event.id,
                 source_ip=new_event.source_ip,
                 destination_ip=new_event.destination_ip,
+                mitre_tactic=primary_rule.get("mitre_tactic"),
+                mitre_technique=primary_rule.get("mitre_technique"),
             )
             await db.commit()
             alert_mutated = True
         except Exception as alert_err:
             logger.error(f"Failed to auto-generate alert: {alert_err}")
             await db.rollback()
+
+    # 4.7 Auto-correlate Attack Chains when suspicious security activity is ingested
+    try:
+        from app.services.attack_correlation import is_suspicious_event
+        from app.routes.chain_routes import sync_attack_chains_for_org
+        if is_suspicious_event({
+            "event_type": new_event.event_type,
+            "severity": new_event.severity,
+            "label": new_event.label,
+            "rule_triggered": new_event.rule_triggered,
+            "ml_prediction": new_event.ml_prediction,
+        }):
+            await sync_attack_chains_for_org(db, new_event.org_id)
+    except Exception as chain_err:
+        logger.error(f"Attack chain auto-correlation failed: {chain_err}")
+        await db.rollback()
 
     # 5. Broadcast to connected WebSocket clients after DB commit succeeds
     try:

@@ -17,10 +17,71 @@ STAGE_SEVERITY = {
     "Port Scan": "Low",
     "Brute Force": "High",
     "Suspicious Login": "High",
+    "Web Exploit Probe": "High",
     "Privilege Escalation": "Critical",
     "Data Exfiltration": "Critical",
     "Malware": "Critical",
 }
+
+SUSPICIOUS_EVENT_TYPES = {
+    "login_failure",
+    "web_exploit_probe",
+    "privilege_change",
+    "port_scan",
+    "malware_detected",
+    "data_exfiltration",
+}
+
+
+def is_suspicious_event(evt: dict) -> bool:
+    """Return True for genuine security/suspicious events; exclude normal HTTP browsing."""
+    label = str(evt.get("label") or "").strip()
+    if label == "Normal":
+        return False
+
+    event_type = str(evt.get("event_type") or "").lower()
+    severity = str(evt.get("severity") or "Low")
+    has_rule = bool(evt.get("rule_triggered"))
+    is_malicious = str(evt.get("ml_prediction") or "").lower() == "malicious"
+
+    # Normal low-severity HTTP browsing/404 without any triggered rule never forms an attack chain
+    if event_type == "http_request" and severity == "Low" and not has_rule:
+        return False
+
+    return (
+        severity in ("Medium", "High", "Critical")
+        or has_rule
+        or is_malicious
+        or event_type in SUSPICIOUS_EVENT_TYPES
+        or bool(label)
+    )
+
+
+def _classify_stage_and_mitre(evt: dict) -> tuple[str, str]:
+    """Map an event to a concise stage name (<=30 chars) and MITRE ATT&CK context."""
+    label = str(evt.get("label") or "")
+    rule = str(evt.get("rule_triggered") or "")
+    event_type = str(evt.get("event_type") or "").lower()
+    combined = f"{label} {rule} {event_type}".lower()
+
+    if "brute force" in combined or "auth fail" in combined or event_type == "login_failure":
+        stage = "Brute Force" if "brute force" in combined else "Auth Failure"
+        return stage[:30], "T1110 (Credential Access)"
+    if "web exploit" in combined or "sqli" in combined or event_type == "web_exploit_probe":
+        return "Web Exploit Probe", "T1190 (Initial Access)"
+    if "port scan" in combined or event_type in ("port_scan", "network_connection"):
+        return "Port Scan / Recon", "T1046 (Reconnaissance)"
+    if "privilege" in combined or event_type == "privilege_change":
+        return "Privilege Escalation", "T1548 (Privilege Escalation)"
+    if "exfiltration" in combined or event_type == "data_exfiltration":
+        return "Data Exfiltration", "T1048 (Exfiltration)"
+    if "malware" in combined or event_type == "malware_detected":
+        return "Malware C2", "T1071 (Command and Control)"
+    if "suspicious login" in combined:
+        return "Suspicious Login", "T1078 (Initial Access)"
+
+    raw_stage = label or event_type or "Suspicious Activity"
+    return raw_stage[:30], "Unmapped"
 
 
 def _parse_timestamp(val: Any) -> Optional[datetime]:
@@ -58,10 +119,10 @@ def correlate_events(events: List[dict]) -> List[dict]:
     """
     chains_by_ip: Dict[str, List[dict]] = {}
 
-    # Group suspicious events by source IP
+    # Group suspicious events by source IP (exclude benign normal browsing)
     for evt in events:
         ip = evt.get("source_ip")
-        if not ip or evt.get("label") == "Normal":
+        if not ip or not is_suspicious_event(evt):
             continue
         chains_by_ip.setdefault(ip, []).append(evt)
 
@@ -107,7 +168,7 @@ def correlate_events(events: List[dict]) -> List[dict]:
             max_risk = 0.0
 
             for i, evt in enumerate(window_events, 1):
-                attack_type = evt.get("label") or evt.get("event_type") or "Suspicious Activity"
+                attack_type, mitre_ref = _classify_stage_and_mitre(evt)
                 sev = evt.get("severity") or STAGE_SEVERITY.get(attack_type, "Medium")
                 risk = float(evt.get("risk_score") or 50.0)
 
@@ -121,22 +182,28 @@ def correlate_events(events: List[dict]) -> List[dict]:
                 elif sev == "Medium" and highest_severity == "Low":
                     highest_severity = "Medium"
 
+                raw_detail = evt.get("rule_triggered") or evt.get("label") or attack_type
+                target_label = evt.get("destination_ip") or evt.get("device_type") or "internal asset"
                 stage_dict = {
                     "stage_number": i,
                     "attack_type": attack_type,
                     "timestamp": evt.get("timestamp"),
-                    "description": f"{attack_type} detected from {ip} targeting {evt.get('destination_ip', 'internal asset')}",
+                    "description": f"[{mitre_ref}] {raw_detail} from {ip} targeting {target_label}",
                     "severity": sev,
                 }
                 if evt.get("id") is not None:
                     stage_dict["event_id"] = evt.get("id")
                 stages.append(stage_dict)
 
-            target_system = window_events[0].get("destination_ip") or "192.168.1.50"
-            username = window_events[0].get("username") or "system"
+            target_system = str(
+                window_events[0].get("destination_ip")
+                or window_events[0].get("device_type")
+                or "internal-asset"
+            )[:45]
+            username = str(window_events[0].get("username") or "system")[:100]
 
             chain_record = {
-                "name": f"Multi-Stage Attack Sequence - {ip}",
+                "name": f"Multi-Stage Attack ({len(stages)} stages) - {ip}",
                 "source_ip": ip,
                 "target_system": target_system,
                 "username": username,

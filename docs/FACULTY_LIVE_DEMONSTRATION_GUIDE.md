@@ -6,6 +6,7 @@
 - **Deployed Backend API:** `https://sentrix-backend-4t40.onrender.com`
 - **Deployed Frontend Dashboard:** `https://sentrix-c8v.pages.dev`
 - **Demo Account:** `adam` (`org_id: 3`, role: `admin`)
+- **Verified Deployed Commit:** `24405fa` (UTC `Z` serialization + `Asia/Kolkata` IST local display)
 
 ---
 
