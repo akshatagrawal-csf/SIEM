@@ -315,7 +315,7 @@ async def test_mitre_metadata_propagated_to_generated_alerts(org_a, admin_a):
 def test_static_rules_include_mitre_metadata():
     """Verify all static rules in rule_engine.py carry MITRE ATT&CK tactic & technique fields."""
     static_rules = get_all_rules()
-    assert len(static_rules) == 7
+    assert len(static_rules) == 8
     for rule in static_rules:
         assert rule.get("mitre_tactic"), f"Missing mitre_tactic in {rule['rule_id']}"
         assert rule.get("mitre_technique"), f"Missing mitre_technique in {rule['rule_id']}"

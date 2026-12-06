@@ -77,3 +77,7 @@ backend/.pytest_cache/
 
 # Presentations
 *.pptx
+
+# Live Demo Logs & Vector Checkpoints
+juice-shop-logs/
+vector-data/

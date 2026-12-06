@@ -126,7 +126,7 @@ export function Signup() {
             {/* Header Titles */}
             <div className="signup-elem flex flex-col w-full text-center border-b border-zinc-900 pb-5 mb-6 mt-4">
                 <h2 className="font-['AeroSemibold'] text-4xl text-[#f4f4f5] tracking-tight">SENT<span className="lowercase">ri</span>X</h2>
-                <span className="font-['DM_Mono',monospace] text-xs uppercase tracking-widest text-zinc-500 mt-2">Initialize Organization</span>
+                <span className="font-['DM_Mono',monospace] text-xs uppercase tracking-widest text-zinc-500 mt-2">Initialize or Join Organization</span>
             </div>
 
             {/* API Errors */}
@@ -145,7 +145,7 @@ export function Signup() {
             <form onSubmit={onSubmit} className="w-full flex flex-col gap-4">
               
               <div className="signup-elem flex flex-col gap-1.5">
-                <label htmlFor="username" className="font-['DM_Mono',monospace] text-[10px] text-zinc-400 tracking-widest uppercase">Admin Username // ID</label>
+                <label htmlFor="username" className="font-['DM_Mono',monospace] text-[10px] text-zinc-400 tracking-widest uppercase">Username // ID</label>
                 <input
                   id="username"
                   required
@@ -206,7 +206,7 @@ export function Signup() {
                   }}
                   className="w-full bg-zinc-900/50 border border-zinc-800 focus:border-[#f4f4f5] outline-none px-4 py-2.5 font-['DM_Mono',monospace] text-sm text-cyan-400 transition-colors"
                 />
-                <span className="font-['DM_Mono',monospace] text-[9px] text-zinc-600 mt-1 uppercase tracking-wider block text-right">system URI prefix identifier</span>
+                <span className="font-['DM_Mono',monospace] text-[9px] text-zinc-500 mt-1 uppercase tracking-wider block text-right">Existing slug joins as read-only viewer; new slug creates org</span>
               </div>
 
               <button

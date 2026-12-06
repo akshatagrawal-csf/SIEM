@@ -31,7 +31,7 @@ async def list_alerts(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin"))
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin"))
 ):
     query = select(Alert).where(Alert.org_id == current_user["org_id"]).order_by(desc(Alert.created_at))
     
@@ -77,7 +77,7 @@ async def list_alerts(
 @router.get("/stats", response_model=AlertStatsResponse)
 async def get_alert_stats(
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin"))
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin"))
 ):
     org_filter = Alert.org_id == current_user["org_id"]
     # Get total
@@ -108,7 +108,7 @@ async def get_alert_stats(
 async def get_alert_detail(
     alert_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin"))
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin"))
 ):
     alert = await get_alert(db, alert_id, current_user["org_id"])
     if not alert:
@@ -294,7 +294,7 @@ async def close_alert(
 async def get_comments(
     alert_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin"))
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin"))
 ):
     # First verify alert belongs to org
     alert = await get_alert(db, alert_id, current_user["org_id"])
@@ -339,7 +339,7 @@ async def create_comment(
 async def get_history(
     alert_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin"))
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin"))
 ):
     # First verify alert belongs to org
     alert = await get_alert(db, alert_id, current_user["org_id"])

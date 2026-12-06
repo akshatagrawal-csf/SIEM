@@ -70,8 +70,8 @@ async def test_register_duplicate_username(client):
 
 
 @pytest.mark.asyncio
-async def test_register_duplicate_org_slug(client):
-    """Registering with an existing organization slug should return 409 Conflict."""
+async def test_register_join_existing_org_slug_gets_viewer_role(client):
+    """Multiple users can register under the same org_slug; joiners get read-only 'viewer' role."""
     payload1 = {
         "username": "user1_unique",
         "password": "Password123!",
@@ -80,15 +80,24 @@ async def test_register_duplicate_org_slug(client):
     }
     resp1 = await client.post("/api/auth/register", json=payload1)
     assert resp1.status_code == 201
+    assert resp1.json()["role"] == "admin"
 
     payload2 = {
         "username": "user2_unique",
         "password": "Password123!",
+        "role": "admin",
         "org_name": "Org Unique 2",
         "org_slug": "shared-slug",
     }
     resp2 = await client.post("/api/auth/register", json=payload2)
-    assert resp2.status_code == 409
+    assert resp2.status_code == 201
+    assert resp2.json()["role"] == "viewer"
+
+    login1 = await client.post("/api/auth/login", json={"username": "user1_unique", "password": "Password123!"})
+    login2 = await client.post("/api/auth/login", json={"username": "user2_unique", "password": "Password123!"})
+    assert login1.status_code == 200 and login2.status_code == 200
+    assert login1.json()["org_id"] == login2.json()["org_id"]
+    assert login2.json()["role"] == "viewer"
 
 
 @pytest.mark.asyncio
@@ -361,3 +370,115 @@ async def test_registration_and_event_timestamps_are_utc_naive_for_asyncpg(clien
         assert sec_ev.created_at.tzinfo is None
         assert alert.created_at.tzinfo is None
         assert alert.updated_at.tzinfo is None
+
+
+@pytest.mark.asyncio
+async def test_viewer_rbac_read_only_and_admin_role_management(client):
+    """Viewer can read dashboards/alerts/events but cannot mutate, ingest, or manage users; admin can assign roles."""
+    # 1. Admin creates Org A
+    reg_admin = await client.post(
+        "/api/auth/register",
+        json={
+            "username": "rbac_admin_a",
+            "password": "Password123!",
+            "org_name": "RBAC Org A",
+            "org_slug": "rbac-org-a",
+        },
+    )
+    assert reg_admin.status_code == 201
+    admin_login = await client.post(
+        "/api/auth/login",
+        json={"username": "rbac_admin_a", "password": "Password123!"},
+    )
+    admin_token = admin_login.json()["access_token"]
+    admin_id = admin_login.json()["user_id"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # 2. Second user joins Org A via same org_slug -> gets viewer role
+    reg_viewer = await client.post(
+        "/api/auth/register",
+        json={
+            "username": "rbac_viewer_a",
+            "password": "Password123!",
+            "role": "admin",
+            "org_name": "RBAC Org A",
+            "org_slug": "rbac-org-a",
+        },
+    )
+    assert reg_viewer.status_code == 201
+    assert reg_viewer.json()["role"] == "viewer"
+    viewer_id = reg_viewer.json()["id"]
+
+    viewer_login = await client.post(
+        "/api/auth/login",
+        json={"username": "rbac_viewer_a", "password": "Password123!"},
+    )
+    viewer_headers = {"Authorization": f"Bearer {viewer_login.json()['access_token']}"}
+
+    # 3. Viewer can access read-only GET endpoints
+    for path in ["/api/alerts", "/api/events", "/api/risk-scores", "/api/rules", "/api/attack-chains"]:
+        r = await client.get(path, headers=viewer_headers)
+        assert r.status_code == 200, f"Viewer blocked from {path}: {r.status_code}"
+
+    # 4. Viewer is forbidden from mutating endpoints and event ingestion
+    assert (await client.post("/api/events", json={
+        "timestamp": "2026-12-06T10:00:00Z",
+        "source_ip": "10.0.0.5",
+        "event_type": "login_failure",
+        "severity": "High",
+        "label": "Test",
+    }, headers=viewer_headers)).status_code == 403
+    assert (await client.post("/api/auth/users", json={
+        "username": "unauthorized_user",
+        "password": "Password123!",
+        "role": "analyst",
+    }, headers=viewer_headers)).status_code == 403
+    assert (await client.patch(f"/api/auth/users/{viewer_id}/role", json={"role": "admin"}, headers=viewer_headers)).status_code == 403
+    assert (await client.get("/api/reports/audit?report_type=security&format=csv", headers=viewer_headers)).status_code == 403
+
+    # 5. Admin cannot demote sole admin
+    sole_demote = await client.patch(
+        f"/api/auth/users/{admin_id}/role",
+        json={"role": "analyst"},
+        headers=admin_headers,
+    )
+    assert sole_demote.status_code == 400
+
+    # 6. Admin promotes viewer -> analyst and creates a new viewer directly
+    promote = await client.patch(
+        f"/api/auth/users/{viewer_id}/role",
+        json={"role": "analyst"},
+        headers=admin_headers,
+    )
+    assert promote.status_code == 200
+    assert promote.json()["role"] == "analyst"
+
+    created = await client.post(
+        "/api/auth/users",
+        json={"username": "rbac_analyst_created", "password": "Password123!", "role": "viewer"},
+        headers=admin_headers,
+    )
+    assert created.status_code == 201
+    assert created.json()["role"] == "viewer"
+
+    # 7. Cross-tenant isolation: Org B admin cannot modify Org A user's role
+    await client.post(
+        "/api/auth/register",
+        json={
+            "username": "rbac_admin_b",
+            "password": "Password123!",
+            "org_name": "RBAC Org B",
+            "org_slug": "rbac-org-b",
+        },
+    )
+    admin_b_login = await client.post(
+        "/api/auth/login",
+        json={"username": "rbac_admin_b", "password": "Password123!"},
+    )
+    admin_b_headers = {"Authorization": f"Bearer {admin_b_login.json()['access_token']}"}
+    cross_tenant = await client.patch(
+        f"/api/auth/users/{viewer_id}/role",
+        json={"role": "admin"},
+        headers=admin_b_headers,
+    )
+    assert cross_tenant.status_code == 404

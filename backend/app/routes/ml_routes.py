@@ -61,7 +61,7 @@ async def predict_ml_event(
 @router.get(
     "/performance",
     response_model=MLPerformanceResponse,
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Get model performance metrics",
     description="Returns accuracy, precision, recall, and F1-score comparison for all trained classifiers.",
 )
@@ -73,7 +73,7 @@ async def get_performance():
 @router.get(
     "/feature-importance",
     response_model=list[FeatureImportanceItem],
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Get feature importance rankings",
     description="Returns relative weight of each feature in Random Forest threat classification.",
 )
@@ -84,7 +84,7 @@ async def get_feature_importance():
 @router.get(
     "/confusion-matrix",
     response_model=ConfusionMatrixResponse,
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Get model confusion matrix",
     description="Returns multiclass classification confusion matrix across attack types.",
 )

@@ -206,3 +206,143 @@ def test_e2e_websocket_live_event_broadcast_isolation(admin_a, org_a, org_b):
             assert received.get("id") == 9999
             assert received.get("source_ip") == "203.0.113.77"
             assert received.get("is_synthetic") is False
+
+
+@pytest.mark.asyncio
+async def test_detection_thresholds_and_probe_classification(
+    auth_client: AsyncClient,
+    org_a,
+):
+    """Verify threshold-based brute-force & recon detection and accurate web exploit probe classification."""
+    # 1. Single failed login should NOT trigger brute-force rule or alert
+    single_fail = await auth_client.post(
+        "/api/events",
+        json={
+            "source_ip": "198.51.100.10",
+            "event_type": "login_failure",
+            "login_status": "failed",
+            "failed_attempts": 1,
+            "destination_port": 3000,
+            "protocol": "HTTP",
+            "severity": "Low",
+            "label": "Auth Failure (401): /rest/user/login",
+        },
+    )
+    assert single_fail.status_code == 201
+    assert single_fail.json()["rule_triggered"] is None
+    assert single_fail.json()["severity"] == "Low"
+
+    # 2. 4 more failed logins (total 5 from same IP) SHOULD trigger Brute Force Detection
+    for _ in range(3):
+        r = await auth_client.post(
+            "/api/events",
+            json={
+                "source_ip": "198.51.100.10",
+                "event_type": "login_failure",
+                "login_status": "failed",
+                "failed_attempts": 1,
+                "destination_port": 3000,
+                "protocol": "HTTP",
+                "severity": "Low",
+                "label": "Auth Failure (401): /rest/user/login",
+            },
+        )
+        assert r.status_code == 201
+        assert r.json()["rule_triggered"] is None
+
+    fifth_fail = await auth_client.post(
+        "/api/events",
+        json={
+            "source_ip": "198.51.100.10",
+            "event_type": "login_failure",
+            "login_status": "failed",
+            "failed_attempts": 1,
+            "destination_port": 3000,
+            "protocol": "HTTP",
+            "severity": "Low",
+            "label": "Auth Failure (401): /rest/user/login",
+        },
+    )
+    assert fifth_fail.status_code == 201
+    assert "Brute Force Detection" in (fifth_fail.json()["rule_triggered"] or "")
+    assert fifth_fail.json()["severity"] == "High"
+
+    # 3. SQL injection test probe should classify as Web Exploit / Injection Probe, NOT Privilege Escalation
+    sqli_resp = await auth_client.post(
+        "/api/events",
+        json={
+            "source_ip": "198.51.100.20",
+            "event_type": "web_exploit_probe",
+            "login_status": "none",
+            "failed_attempts": 0,
+            "destination_port": 3000,
+            "protocol": "HTTP",
+            "severity": "High",
+            "label": "Web Exploit / SQLi Probe: /rest/products/search?q=1'%20OR%201=1--",
+        },
+    )
+    assert sqli_resp.status_code == 201
+    assert sqli_resp.json()["event_type"] == "web_exploit_probe"
+    assert "Web Exploit / Injection Probe" in (sqli_resp.json()["rule_triggered"] or "")
+    assert "Privilege Escalation" not in (sqli_resp.json()["rule_triggered"] or "")
+
+    # 4. Single 404 request should NOT trigger Port Scan Detection
+    single_404 = await auth_client.post(
+        "/api/events",
+        json={
+            "source_ip": "198.51.100.30",
+            "event_type": "http_request",
+            "login_status": "none",
+            "failed_attempts": 0,
+            "destination_port": 3000,
+            "protocol": "HTTP",
+            "severity": "Low",
+            "label": "HTTP Recon / Not Found (404): /secret-probe-1",
+        },
+    )
+    assert single_404.status_code == 201
+    assert single_404.json()["rule_triggered"] is None
+    assert single_404.json()["severity"] == "Low"
+
+    # 5. Repeated 404 reconnaissance reaching threshold (10 requests) triggers Port Scan Detection
+    for i in range(2, 10):
+        r = await auth_client.post(
+            "/api/events",
+            json={
+                "source_ip": "198.51.100.30",
+                "event_type": "http_request",
+                "login_status": "none",
+                "failed_attempts": 0,
+                "destination_port": 3000,
+                "protocol": "HTTP",
+                "severity": "Low",
+                "label": f"HTTP Recon / Not Found (404): /secret-probe-{i}",
+            },
+        )
+        assert r.status_code == 201
+        assert r.json()["rule_triggered"] is None
+
+    tenth_404 = await auth_client.post(
+        "/api/events",
+        json={
+            "source_ip": "198.51.100.30",
+            "event_type": "http_request",
+            "login_status": "none",
+            "failed_attempts": 0,
+            "destination_port": 3000,
+            "protocol": "HTTP",
+            "severity": "Low",
+            "label": "HTTP Recon / Not Found (404): /secret-probe-10",
+        },
+    )
+    assert tenth_404.status_code == 201
+    assert "Port Scan Detection" in (tenth_404.json()["rule_triggered"] or "")
+    assert tenth_404.json()["severity"] == "Medium"
+
+    # Verify alerts in DB: brute force IP got alert only once threshold hit; 404 IP got no port scan alert
+    async with async_session() as session:
+        alerts = (
+            await session.execute(select(Alert).where(Alert.org_id == org_a.id))
+        ).scalars().all()
+        assert any(a.source_ip == "198.51.100.10" for a in alerts)
+        assert not any(a.source_ip == "198.51.100.30" for a in alerts)

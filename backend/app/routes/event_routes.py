@@ -47,8 +47,51 @@ async def create_event(
     else:
         event_dict["timestamp"] = to_utc_naive(event_dict["timestamp"])
 
-    # 1. Rule Engine Evaluation
-    triggered_rules = evaluate_event(event_dict)
+    # 1. Rolling-window correlation for repeated auth failures & 404 reconnaissance
+    from datetime import timedelta
+    from sqlalchemy import or_
+    from app.services.alert_engine import SEVERITY_RANK
+
+    eval_dict = dict(event_dict)
+    window_start = utc_now() - timedelta(minutes=5)
+
+    if eval_dict.get("event_type") == "login_failure" or eval_dict.get("login_status") == "failed":
+        recent_failures = (
+            await db.execute(
+                select(func.count(SecurityEvent.id)).where(
+                    SecurityEvent.org_id == current_user["org_id"],
+                    SecurityEvent.source_ip == eval_dict["source_ip"],
+                    SecurityEvent.timestamp >= window_start,
+                    or_(
+                        SecurityEvent.event_type == "login_failure",
+                        SecurityEvent.login_status == "failed",
+                    ),
+                )
+            )
+        ).scalar() or 0
+        single_failures = int(eval_dict.get("failed_attempts") or 1)
+        eval_dict["failed_attempts"] = max(
+            int(eval_dict.get("failed_attempts") or 0),
+            int(recent_failures) + single_failures,
+        )
+    elif eval_dict.get("event_type") == "http_request" and "404" in str(eval_dict.get("label") or ""):
+        recent_recon = (
+            await db.execute(
+                select(func.count(SecurityEvent.id)).where(
+                    SecurityEvent.org_id == current_user["org_id"],
+                    SecurityEvent.source_ip == eval_dict["source_ip"],
+                    SecurityEvent.timestamp >= window_start,
+                    SecurityEvent.event_type == "http_request",
+                    SecurityEvent.label.ilike("%404%"),
+                )
+            )
+        ).scalar() or 0
+        if int(recent_recon) + 1 >= 10:
+            eval_dict["event_type"] = "network_connection"
+            eval_dict["destination_port"] = eval_dict.get("destination_port") or 3000
+
+    # 1.5 Rule Engine Evaluation
+    triggered_rules = evaluate_event(eval_dict)
     rule_triggered = None
     rule_severity = None
     rule_recommendation = None
@@ -66,16 +109,21 @@ async def create_event(
         rule_recommendation = f"Investigate triggered rules: {rule_triggered}"
 
     # 2. ML Prediction
-    ml_result = predict_event(event_dict)
+    ml_result = predict_event(eval_dict)
     ml_pred = ml_result.get("prediction", "normal")
     ml_conf = ml_result.get("confidence", 0.5)
 
     # 3. Composite Risk Score Calculation
     calculated_risk = calculate_risk_score(
-        event_dict,
+        eval_dict,
         ml_prediction=ml_pred,
         ml_confidence=ml_conf,
     )
+
+    input_sev = event_dict.get("severity")
+    effective_severity = input_sev or rule_severity or "Low"
+    if rule_severity and SEVERITY_RANK.get(rule_severity, 0) > SEVERITY_RANK.get(effective_severity, 0):
+        effective_severity = rule_severity
 
     # 4. Construct SecurityEvent ORM Instance
     new_event = SecurityEvent(
@@ -93,7 +141,7 @@ async def create_event(
         device_type=event_dict.get("device_type"),
         country=event_dict.get("country"),
         alert_type=event_dict.get("alert_type"),
-        severity=event_dict.get("severity") or rule_severity or "Low",
+        severity=effective_severity,
         label=event_dict.get("label") or ("Malicious" if ml_pred == "malicious" else "Normal"),
         risk_score=calculated_risk,
         ml_prediction=ml_pred,
@@ -171,7 +219,7 @@ async def create_event(
 @router.get(
     "",
     response_model=EventListResponse,
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="List security events",
     description="Returns paginated security events with optional filters for severity, event type, source IP, label, and date range.",
 )
@@ -255,7 +303,7 @@ async def get_events(
 @router.get(
     "/stats",
     response_model=EventStatsResponse,
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Event aggregate statistics",
     description="Returns total event count, breakdown by severity, malicious count, and unique source IPs.",
 )
@@ -307,7 +355,7 @@ async def get_event_stats(
 @router.get(
     "/{event_id}",
     response_model=SecurityEventResponse,
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Get single event by ID",
     description="Returns full details of a specific security event.",
 )

@@ -19,6 +19,8 @@ from app.schemas import (
     TokenResponse,
     UserResponse,
     CurrentUserResponse,
+    AdminCreateUserRequest,
+    UpdateUserRoleRequest,
     OrgUserResponse,
     WSTicketResponse,
 )
@@ -33,8 +35,12 @@ router = APIRouter()
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Register a new user and organization",
-    description="Creates a new account, a new organization, and assigns the user as owner.",
+    summary="Register a new user and create or join an organization",
+    description=(
+        "Creates a new account. If org_slug does not exist, creates a new organization "
+        "with the registering user as its initial admin. If org_slug already exists, "
+        "joins that organization with a non-privileged read-only 'viewer' role."
+    ),
 )
 async def register(request: Request, user_data: UserCreate, db: AsyncSession = Depends(get_db)):
     settings = get_settings()
@@ -48,6 +54,8 @@ async def register(request: Request, user_data: UserCreate, db: AsyncSession = D
 
     from app.models import Organization, OrganizationMembership
 
+    normalized_slug = user_data.org_slug.strip().lower()
+
     async with db.begin():
         # Check if username already taken
         result = await db.execute(
@@ -60,19 +68,26 @@ async def register(request: Request, user_data: UserCreate, db: AsyncSession = D
                 detail=f"Username '{user_data.username}' is already registered",
             )
 
-        # Check if org slug already taken
+        # Look up organization by slug: create new (admin bootstrap) or join existing (viewer)
         org_result = await db.execute(
-            select(Organization).where(Organization.slug == user_data.org_slug)
+            select(Organization).where(Organization.slug == normalized_slug)
         )
         existing_org = org_result.scalar_one_or_none()
-        if existing_org:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Organization slug '{user_data.org_slug}' is already taken",
-            )
 
-        # First user of a newly registered organization is always admin
-        role = "admin"
+        if existing_org:
+            target_org = existing_org
+            # Never auto-grant admin when joining an existing organization;
+            # client-supplied role is always ignored.
+            role = "viewer"
+        else:
+            target_org = Organization(
+                name=user_data.org_name,
+                slug=normalized_slug,
+                status="active",
+            )
+            db.add(target_org)
+            await db.flush()  # to get target_org.id
+            role = "admin"
 
         # Create user with hashed password
         new_user = User(
@@ -83,20 +98,11 @@ async def register(request: Request, user_data: UserCreate, db: AsyncSession = D
         db.add(new_user)
         await db.flush()  # to get new_user.id
 
-        # Create Organization
-        new_org = Organization(
-            name=user_data.org_name,
-            slug=user_data.org_slug,
-            status="active"
-        )
-        db.add(new_org)
-        await db.flush()  # to get new_org.id
-
         # Create Membership
         new_membership = OrganizationMembership(
             user_id=new_user.id,
-            org_id=new_org.id,
-            role=role
+            org_id=target_org.id,
+            role=role,
         )
         db.add(new_membership)
 
@@ -224,7 +230,7 @@ async def get_me(
 )
 async def list_org_users(
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin")),
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin")),
 ):
     rows = (
         await db.execute(
@@ -239,6 +245,109 @@ async def list_org_users(
         OrgUserResponse(id=row.id, username=row.username, role=row.role)
         for row in rows
     ]
+
+
+@router.post(
+    "/users",
+    response_model=OrgUserResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create organization user (Admin only)",
+    description="Creates a new user within the authenticated admin's organization with an explicit role.",
+)
+async def create_org_user(
+    payload: AdminCreateUserRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(require_role("admin")),
+):
+    from app.models import OrganizationMembership
+
+    existing = (
+        await db.execute(select(User).where(User.username == payload.username))
+    ).scalar_one_or_none()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Username '{payload.username}' is already registered",
+        )
+
+    new_user = User(
+        username=payload.username,
+        password_hash=hash_password(payload.password),
+        role=payload.role,
+    )
+    db.add(new_user)
+    await db.flush()
+
+    membership = OrganizationMembership(
+        user_id=new_user.id,
+        org_id=current_user["org_id"],
+        role=payload.role,
+    )
+    db.add(membership)
+    await db.commit()
+    await db.refresh(new_user)
+
+    return OrgUserResponse(id=new_user.id, username=new_user.username, role=membership.role)
+
+
+@router.patch(
+    "/users/{user_id}/role",
+    response_model=OrgUserResponse,
+    summary="Update organization user role (Admin only)",
+    description="Updates the role of a user within the authenticated admin's organization.",
+)
+async def update_org_user_role(
+    user_id: int,
+    payload: UpdateUserRoleRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(require_role("admin")),
+):
+    from app.models import OrganizationMembership
+
+    row = (
+        await db.execute(
+            select(User, OrganizationMembership)
+            .join(OrganizationMembership, User.id == OrganizationMembership.user_id)
+            .where(
+                User.id == user_id,
+                OrganizationMembership.org_id == current_user["org_id"],
+            )
+        )
+    ).first()
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User {user_id} not found in organization",
+        )
+
+    target_user, membership = row
+
+    if (
+        target_user.id == current_user["user_id"]
+        and membership.role == "admin"
+        and payload.role != "admin"
+    ):
+        admin_count = (
+            await db.execute(
+                select(OrganizationMembership)
+                .where(
+                    OrganizationMembership.org_id == current_user["org_id"],
+                    OrganizationMembership.role == "admin",
+                )
+            )
+        ).scalars().all()
+        if len(admin_count) <= 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot demote the sole organization admin",
+            )
+
+    membership.role = payload.role
+    target_user.role = payload.role
+    await db.commit()
+    await db.refresh(target_user)
+
+    return OrgUserResponse(id=target_user.id, username=target_user.username, role=membership.role)
 
 
 @router.post(

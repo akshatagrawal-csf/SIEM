@@ -57,7 +57,7 @@ export function Dashboard() {
   const isFreshTenant = totalEvents === 0;
 
   return (
-    <div className="flex h-screen w-full bg-[#000000] text-[#a1a1aa] font-['DM_Mono',monospace] overflow-hidden selection:bg-zinc-800">
+    <div className="flex min-h-screen lg:h-screen w-full bg-[#000000] text-[#a1a1aa] font-['DM_Mono',monospace] overflow-x-hidden lg:overflow-hidden selection:bg-zinc-800">
       
       {/* 
         =======================================================
@@ -113,7 +113,7 @@ export function Dashboard() {
         MAIN DASHBOARD CONTENT
         =======================================================
       */}
-      <main className="flex-1 h-full p-6 md:p-8 flex flex-col gap-6 overflow-hidden bg-black">
+      <main className="flex-1 min-h-0 lg:h-full p-6 md:p-8 flex flex-col gap-6 overflow-y-auto custom-scrollbar bg-black">
          
          {/* 1. TOP METRIC CARDS */}
          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 shrink-0">
@@ -139,7 +139,7 @@ export function Dashboard() {
 
 
          {/* 2. MIDDLE TIMELINE/CHART SECTION */}
-         <div className="flex-1 min-h-0 bg-[#09090b] border border-zinc-900 rounded-sm overflow-hidden flex flex-col relative shadow-lg shadow-black">
+         <div className="flex-1 min-h-[260px] lg:min-h-0 bg-[#09090b] border border-zinc-900 rounded-sm overflow-hidden flex flex-col relative shadow-lg shadow-black">
             {/* Native fallback wrapping if component has issues conforming to flex bounds */}
             {isFreshTenant ? (
               <div className="w-full h-full flex items-center justify-center flex-col">
@@ -152,7 +152,7 @@ export function Dashboard() {
 
 
          {/* 3. BOTTOM WIDGETS SECTION */}
-         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 shrink-0 h-[220px]">
+         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 shrink-0 min-h-[220px]">
             
             {/* Widget 1: Total Events (Per Figma) */}
             <div className="bg-[#09090b] border border-zinc-900 rounded-sm p-5 flex flex-col shadow-lg shadow-black relative overflow-hidden">

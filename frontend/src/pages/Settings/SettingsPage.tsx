@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/store/useAuthStore";
 import { Settings, User, Building2, Database, Shield } from "lucide-react";
 import { AuditExportPanel } from "@/components/ui-custom/AuditExportPanel";
+import { UserManagementPanel } from "@/components/ui-custom/UserManagementPanel";
 
 export function SettingsPage() {
   const user = useAuthStore((state) => state.user);
@@ -26,7 +27,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="flex h-screen w-full bg-[#000000] text-[#a1a1aa] font-['DM_Mono',monospace] overflow-hidden selection:bg-zinc-800">
+    <div className="flex min-h-screen lg:h-screen w-full bg-[#000000] text-[#a1a1aa] font-['DM_Mono',monospace] overflow-x-hidden lg:overflow-hidden selection:bg-zinc-800">
       {/* 1. SIDEBAR */}
       <aside className="w-[280px] h-full flex flex-col pt-10 pb-8 px-6 bg-[#030303] border-r border-zinc-900 shrink-0">
         {/* Logo */}
@@ -244,6 +245,9 @@ export function SettingsPage() {
 
           {/* ROW 2.5: AUDIT REPORTS & EXPORT */}
           <AuditExportPanel />
+
+          {/* ROW 2.75: ADMIN USER & ROLE MANAGEMENT */}
+          <UserManagementPanel />
 
           {/* ROW 3: ENTERPRISE CAPABILITIES (COMING SOON) */}
           <div className="bg-[#030303] border border-zinc-900 p-6 flex flex-col relative group opacity-70">

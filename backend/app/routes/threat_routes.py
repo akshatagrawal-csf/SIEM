@@ -42,7 +42,7 @@ SEVERITY_COLORS = {
 
 @router.get(
     "/by-severity",
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Severity distribution",
     description="Returns count of events grouped by severity level with color codes.",
 )
@@ -75,7 +75,7 @@ async def threats_by_severity(
 
 @router.get(
     "/by-type",
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Attack type distribution",
     description="Returns count of events grouped by event type (excluding 'Normal' label).",
 )
@@ -105,7 +105,7 @@ async def threats_by_type(
 
 @router.get(
     "/top-ips",
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Top attacking IPs",
     description="Returns the top N source IPs with the most threat-flagged events.",
 )
@@ -138,7 +138,7 @@ async def threats_top_ips(
 
 @router.get(
     "/timeline",
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Events timeline",
     description="Returns event counts grouped by date with severity breakdown. Useful for area/bar charts.",
 )
@@ -197,7 +197,7 @@ async def threats_timeline(
 @router.get(
     "/top-ports",
     response_model=list[PortTargetItem],
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Top targeted ports",
     description="Returns the top N destination ports targeted by security events.",
 )
@@ -237,7 +237,7 @@ async def threats_top_ports(
 
 @router.get(
     "/intel/summary",
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Threat intelligence indicator summary",
     description="Returns configured static threat indicators and tenant-scoped observed indicator counts.",
 )
@@ -282,7 +282,7 @@ async def threat_intel_summary(
 
 @router.get(
     "/intel/lookup",
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Threat intelligence indicator lookup",
     description="Evaluate an IP, destination port, and/or country code against centralized static indicators and tenant-observed telemetry.",
 )
@@ -348,7 +348,7 @@ async def threat_intel_lookup(
 
 @router.get(
     "/intel/enrich/{event_id}",
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Enrich a security event with threat intelligence indicators",
     description="Runs centralized static threat intelligence enrichment on a tenant-scoped SecurityEvent.",
 )

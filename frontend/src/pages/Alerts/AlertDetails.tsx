@@ -53,6 +53,7 @@ export function AlertDetails() {
   const [commentText, setCommentText] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const canManageAlerts = ["manager", "admin"].includes((user?.role || "").toLowerCase());
+  const canOperateAlerts = ["analyst", "manager", "admin"].includes((user?.role || "").toLowerCase());
   
   const updateStatus = useUpdateAlertStatus();
   const assignAlert = useAssignAlert();
@@ -115,7 +116,7 @@ export function AlertDetails() {
   };
 
   return (
-    <div className="flex h-screen w-full bg-[#000000] text-[#a1a1aa] font-['DM_Mono',monospace] overflow-hidden selection:bg-zinc-800">
+    <div className="flex min-h-screen lg:h-screen w-full bg-[#000000] text-[#a1a1aa] font-['DM_Mono',monospace] overflow-x-hidden lg:overflow-hidden selection:bg-zinc-800">
       
       {/* 1. SIDEBAR */}
       <aside className="hidden lg:flex w-[280px] h-full flex-col pt-10 pb-8 px-6 bg-[#030303] border-r border-zinc-900 shrink-0">
@@ -194,14 +195,16 @@ export function AlertDetails() {
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
             <span className="text-[9px] text-zinc-600 tracking-[0.2em] mr-2">PROTOCOL /</span>
             <button 
-              disabled={alert.status.toLowerCase() !== 'new' || updateStatus.isPending}
+              disabled={!canOperateAlerts || alert.status.toLowerCase() !== 'new' || updateStatus.isPending}
+              title={!canOperateAlerts ? "Read-only viewer role" : undefined}
               onClick={() => handleStatusChange('acknowledge')}
               className="text-[10px] tracking-widest uppercase border border-zinc-800 bg-[#050505] px-4 py-1.5 hover:bg-white hover:text-black hover:border-white disabled:opacity-30 disabled:pointer-events-none transition-colors"
             >
               ACKNOWLEDGE
             </button>
             <button 
-              disabled={['resolved', 'closed'].includes(alert.status.toLowerCase()) || updateStatus.isPending}
+              disabled={!canOperateAlerts || ['resolved', 'closed'].includes(alert.status.toLowerCase()) || updateStatus.isPending}
+              title={!canOperateAlerts ? "Read-only viewer role" : undefined}
               onClick={() => handleStatusChange('resolve')}
               className="text-[10px] tracking-widest uppercase border border-zinc-800 bg-[#050505] text-[#10b981] px-4 py-1.5 hover:bg-[#10b981] hover:text-black hover:border-[#10b981] disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center"
             >
@@ -348,18 +351,24 @@ export function AlertDetails() {
 
                 {/* Input block strictly bottom aligned */}
                 <div className="px-6 py-6 border-t border-zinc-900 bg-[#050505]">
-                   <div className="flex border border-zinc-800 bg-[#000]">
-                     <div className="px-3 py-4 text-zinc-600 font-mono text-sm">{`$`}</div>
-                     <textarea 
-                        className="flex-1 bg-transparent border-none outline-none resize-none p-4 pl-1 text-[13px] text-[#f4f4f5] font-light placeholder:text-zinc-700 min-h-[50px]"
-                        placeholder="Append finding annotation..."
-                        value={commentText} onChange={(e) => setCommentText(e.target.value)}
-                        onKeyDown={(e) => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handlePostComment(); } }}
-                     />
-                     <button onClick={handlePostComment} disabled={!commentText.trim() || addComment.isPending} className="px-6 border-l border-zinc-800 hover:bg-[#f4f4f5] hover:text-black transition-colors disabled:opacity-20 flex items-center justify-center cursor-pointer group">
-                       <Send className="w-4 h-4 text-zinc-500 group-hover:text-black" />
-                     </button>
-                   </div>
+                   {canOperateAlerts ? (
+                     <div className="flex border border-zinc-800 bg-[#000]">
+                       <div className="px-3 py-4 text-zinc-600 font-mono text-sm">{`$`}</div>
+                       <textarea
+                          className="flex-1 bg-transparent border-none outline-none resize-none p-4 pl-1 text-[13px] text-[#f4f4f5] font-light placeholder:text-zinc-700 min-h-[50px]"
+                          placeholder="Append finding annotation..."
+                          value={commentText} onChange={(e) => setCommentText(e.target.value)}
+                          onKeyDown={(e) => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handlePostComment(); } }}
+                       />
+                       <button onClick={handlePostComment} disabled={!commentText.trim() || addComment.isPending} className="px-6 border-l border-zinc-800 hover:bg-[#f4f4f5] hover:text-black transition-colors disabled:opacity-20 flex items-center justify-center cursor-pointer group">
+                         <Send className="w-4 h-4 text-zinc-500 group-hover:text-black" />
+                       </button>
+                     </div>
+                   ) : (
+                     <div className="text-[10px] uppercase tracking-widest text-zinc-500 border border-zinc-900 bg-black px-4 py-3 text-center">
+                       READ-ONLY VIEWER ACCESS — ANNOTATIONS DISABLED
+                     </div>
+                   )}
                 </div>
              </div>
 

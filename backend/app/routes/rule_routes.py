@@ -199,7 +199,7 @@ async def list_rules(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(50, ge=1, le=100, description="Items per page"),
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin"))
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin"))
 ):
     await ensure_default_rules(db, current_user["org_id"])
     query = select(DetectionRule).where(DetectionRule.org_id == current_user["org_id"])
@@ -257,7 +257,7 @@ async def list_global_history(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin"))
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin"))
 ):
     query = select(RuleExecutionHistory).where(RuleExecutionHistory.org_id == current_user["org_id"]).order_by(desc(RuleExecutionHistory.execution_timestamp))
     
@@ -295,7 +295,7 @@ async def list_rule_history(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin"))
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin"))
 ):
     query = select(RuleExecutionHistory).where(
         RuleExecutionHistory.rule_id == rule_id,
@@ -326,7 +326,7 @@ async def list_rule_history(
 async def get_rule_stats(
     rule_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin"))
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin"))
 ):
     # Ensure rule exists
     rule = await db.scalar(
@@ -383,7 +383,7 @@ async def get_rule_stats(
 async def get_rule(
     rule_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("analyst", "manager", "admin"))
+    current_user: dict = Depends(require_role("viewer", "analyst", "manager", "admin"))
 ):
     rule = await db.scalar(
         select(DetectionRule).where(

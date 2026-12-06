@@ -70,7 +70,7 @@ export function AttackChains() {
   }
 
   return (
-    <div className="flex h-screen w-full bg-[#000000] text-[#a1a1aa] font-['DM_Mono',monospace] overflow-hidden selection:bg-zinc-800">
+    <div className="flex min-h-screen lg:h-screen w-full bg-[#000000] text-[#a1a1aa] font-['DM_Mono',monospace] overflow-x-hidden lg:overflow-hidden selection:bg-zinc-800">
       
       {/* 
         =======================================================

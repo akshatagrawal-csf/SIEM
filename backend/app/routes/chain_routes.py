@@ -24,7 +24,7 @@ router = APIRouter()
 @router.get(
     "",
     response_model=AttackChainListResponse,
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="List attack chains",
     description="Returns detected multi-stage attack chains with timeline stages.",
 )
@@ -72,7 +72,7 @@ async def get_attack_chains(
 @router.get(
     "/{chain_id}",
     response_model=AttackChainResponse,
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Get single attack chain details",
     description="Returns full details of an attack chain including all chronological stages.",
 )

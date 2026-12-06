@@ -92,7 +92,7 @@ export function EventExplorer() {
   }
 
   return (
-    <div className="flex h-screen w-full bg-[#000000] text-[#a1a1aa] font-['DM_Mono',monospace] overflow-hidden selection:bg-zinc-800">
+    <div className="flex min-h-screen lg:h-screen w-full bg-[#000000] text-[#a1a1aa] font-['DM_Mono',monospace] overflow-x-hidden lg:overflow-hidden selection:bg-zinc-800">
       {/* 1. SIDEBAR */}
       <aside className="w-[280px] h-full flex flex-col pt-10 pb-8 px-6 bg-[#030303] border-r border-zinc-900 shrink-0">
         {/* Logo */}
@@ -135,7 +135,7 @@ export function EventExplorer() {
       </aside>
 
       {/* 2. MAIN VIEW (Strict flex-1 bounds fixing container height issues) */}
-      <main className="flex-1 flex flex-col h-screen bg-[#000] overflow-hidden">
+      <main className="flex-1 flex flex-col min-h-0 lg:h-screen bg-[#000] overflow-y-auto custom-scrollbar">
         {/* BRUTALIST PAGE HEADER */}
         <div className="flex flex-col md:flex-row justify-between items-end border-b border-zinc-900 pb-6 pt-8 px-6 md:px-8 shrink-0">
           <div className="flex flex-col">

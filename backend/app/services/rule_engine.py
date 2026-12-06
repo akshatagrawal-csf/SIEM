@@ -70,6 +70,14 @@ RULES = [
         "mitre_tactic": "Credential Access",
         "mitre_technique": "T1110",
     },
+    {
+        "rule_id": "RULE-008",
+        "name": "Web Exploit / Injection Probe",
+        "description": "Triggered when an HTTP request contains SQL injection, path traversal, or sensitive admin/config endpoint probing.",
+        "severity": "High",
+        "mitre_tactic": "Initial Access",
+        "mitre_technique": "T1190",
+    },
 ]
 
 
@@ -116,6 +124,10 @@ def evaluate_event(event_dict: dict) -> List[dict]:
     # RULE-007: Repeated Auth Failure Threshold
     if failed_attempts >= 10:
         triggered_rules.append(RULES[6])
+
+    # RULE-008: Web Exploit / Injection Probe
+    if event_type == "web_exploit_probe" or "web exploit" in label or "sqli" in label:
+        triggered_rules.append(RULES[7])
 
     return triggered_rules
 

@@ -23,7 +23,7 @@ router = APIRouter()
 @router.get(
     "/violations",
     response_model=List[ComplianceViolationResponse],
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="List compliance violations",
     description="Returns recorded regulatory compliance policy breaches.",
 )
@@ -47,7 +47,7 @@ async def get_compliance_violations(
 @router.get(
     "/summary",
     response_model=ComplianceSummaryResponse,
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="Get compliance summary statistics",
     description="Returns aggregate counts of open, investigating, and resolved compliance violations.",
 )

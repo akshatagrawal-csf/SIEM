@@ -5,7 +5,7 @@ Request/response validation models for all API endpoints.
 Pydantic v2 syntax used throughout.
 """
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Literal
 from datetime import datetime
 
 
@@ -73,6 +73,24 @@ class OrgUserResponse(BaseModel):
     role: str
 
     model_config = {"from_attributes": True}
+
+
+class AdminCreateUserRequest(BaseModel):
+    """POST /api/auth/users — admin-only user creation within caller's organization."""
+    username: str = Field(..., min_length=3, max_length=100, examples=["soc.analyst"])
+    password: str = Field(..., min_length=6, max_length=128, examples=["SecureP@ss123"])
+    role: Literal["admin", "manager", "analyst", "viewer"] = Field(
+        default="analyst",
+        description="Assigned organization role.",
+    )
+
+
+class UpdateUserRoleRequest(BaseModel):
+    """PATCH /api/auth/users/{user_id}/role — admin-only role update within caller's organization."""
+    role: Literal["admin", "manager", "analyst", "viewer"] = Field(
+        ...,
+        description="New organization role for the user.",
+    )
 
 
 class WSTicketResponse(BaseModel):

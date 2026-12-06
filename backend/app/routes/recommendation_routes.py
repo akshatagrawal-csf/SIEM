@@ -21,7 +21,7 @@ router = APIRouter()
 @router.get(
     "",
     response_model=List[RecommendationResponse],
-    dependencies=[Depends(require_role("analyst", "manager", "admin"))],
+    dependencies=[Depends(require_role("viewer", "analyst", "manager", "admin"))],
     summary="List incident response recommendations",
     description="Returns AI/ML generated remediation playbooks and escalation guidance sorted by risk score.",
 )
