@@ -1,4 +1,4 @@
-import { format, parseISO } from "date-fns";
+import { formatLocalTimestamp } from "@/utils/time";
 import type { SecurityEventResponse } from "@/api/events";
 import { EventsEmptyState } from "./EventsEmptyState";
 
@@ -82,7 +82,7 @@ export function EventsTable({ events, page, totalPages, setPage, onEventClick, o
                 */}
                 <td className="px-5 py-4 text-[11px] text-zinc-600 tracking-widest whitespace-nowrap group-hover:text-zinc-400 transition-colors relative">
                   <div className="absolute left-0 top-1/2 -translate-y-1/2 w-0 h-4 bg-[#06b6d4]/50 group-hover:w-[3px] transition-all duration-300" />
-                  {event.timestamp ? format(parseISO(event.timestamp), "yy.MM.dd // HH:mm:ss") : "NULL_TIME"}
+                  {event.timestamp ? formatLocalTimestamp(event.timestamp, "yy.MM.dd // HH:mm:ss", "NULL_TIME") : "NULL_TIME"}
                 </td>
                 
                 {/* TYPE TRUNC */}

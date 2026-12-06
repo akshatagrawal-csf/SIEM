@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { format } from "date-fns";
+import { formatLocalTimestamp, parseUtcTimestamp } from "@/utils/time";
 import { ArrowUpDown } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -73,8 +73,8 @@ export function AlertsTable({ alerts }: AlertsTableProps) {
         valA = severityWeight[a.severity?.toLowerCase()] || 0;
         valB = severityWeight[b.severity?.toLowerCase()] || 0;
       } else if (sortField === "created_at" || sortField === "updated_at") {
-        valA = new Date(valA || 0).getTime();
-        valB = new Date(valB || 0).getTime();
+        valA = parseUtcTimestamp(valA)?.getTime() ?? 0;
+        valB = parseUtcTimestamp(valB)?.getTime() ?? 0;
       }
 
       if (valA < valB) return sortOrder === "asc" ? -1 : 1;
@@ -193,7 +193,7 @@ export function AlertsTable({ alerts }: AlertsTableProps) {
                 
                 {/* Date - Styled exact like other views (YYYY.MM.DD) */}
                 <td className="px-5 py-4 text-[11px] text-zinc-600 tracking-widest whitespace-nowrap group-hover:text-zinc-400 transition-colors">
-                  {format(new Date(alert.created_at), "yyyy.MM.dd // HH:mm:ss")}
+                  {formatLocalTimestamp(alert.created_at, "yyyy.MM.dd // HH:mm:ss")}
                 </td>
               </tr>
             ))}

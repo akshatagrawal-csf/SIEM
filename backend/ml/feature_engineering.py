@@ -45,7 +45,7 @@ def extract_features_single(event_dict: dict) -> list[float]:
       6: device_type_encoded
       7: is_failed_login (0 or 1)
     """
-    failed_attempts = float(event_dict.get("failed_attempts", 0))
+    failed_attempts = float(event_dict.get("failed_attempts") or 0)
     port = float(event_dict.get("destination_port", 80) or 80)
     bytes_trans = float(event_dict.get("bytes_transferred", 0) or 0)
     log_bytes = np.log10(bytes_trans + 1.0)

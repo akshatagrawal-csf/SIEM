@@ -1,6 +1,6 @@
 import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
 import type { SecurityEventResponse } from "@/api/events";
-import { format, parseISO } from "date-fns";
+import { formatLocalTimestamp } from "@/utils/time";
 import { Network, Activity, Database, ArrowRightToLine, Bot, Shield } from "lucide-react";
 import { JsonViewer } from "./JsonViewer";
 import { useEventEnrichment } from "@/hooks/useThreatIntel";
@@ -60,7 +60,7 @@ export function EventDetailDrawer({ event, open, onOpenChange }: EventDetailDraw
             <div className="flex flex-col gap-1.5">
               <span className="text-[9px] uppercase tracking-[0.2em] text-zinc-600">Timestamp</span> 
               <span className="text-[11px] tracking-widest text-[#f4f4f5]">
-                {event.timestamp ? format(parseISO(event.timestamp), "yy.MM.dd // HH:mm:ss") : "NULL"}
+                {event.timestamp ? formatLocalTimestamp(event.timestamp, "yy.MM.dd // HH:mm:ss", "NULL") : "NULL"}
               </span>
             </div>
             <div className="flex flex-col gap-1.5">

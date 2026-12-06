@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
 import type { AttackChainResponse, AttackChainStageResponse } from "@/api/chains";
-import { format, parseISO } from "date-fns";
+import { formatLocalTimestamp } from "@/utils/time";
 import { Link2, ShieldAlert, Crosshair, Cpu } from "lucide-react";
 import { StageTimeline } from "./StageTimeline";
 
@@ -138,7 +138,7 @@ export function ChainDetailDrawer({ chain, open, onOpenChange }: ChainDetailDraw
                     <div className="flex flex-col bg-black border border-zinc-900 p-4">
                       <span className="text-[9px] text-zinc-600 tracking-[0.2em] uppercase mb-2">Stage Timeline</span>
                       <span className="text-xs text-zinc-300">
-                        {selectedStage.timestamp ? format(parseISO(selectedStage.timestamp), "yy.MM.dd // HH:mm:ss") : "NULL"}
+                        {selectedStage.timestamp ? formatLocalTimestamp(selectedStage.timestamp, "yy.MM.dd // HH:mm:ss", "NULL") : "NULL"}
                       </span>
                     </div>
                     

@@ -24,11 +24,13 @@ METRICS_JSON = os.path.join(MODELS_DIR, "model_metrics.json")
 
 # Loaded model singletons
 _models: Dict[str, Any] = {}
+_models_attempted: bool = False
 
 
 def load_models():
     """Load all serialized .pkl models into memory on startup."""
-    global _models
+    global _models, _models_attempted
+    _models_attempted = True
     model_files = {
         "Random Forest": "random_forest.pkl",
         "Decision Tree": "decision_tree.pkl",
@@ -49,7 +51,7 @@ def load_models():
 
 def get_active_model():
     """Return the primary active model (Random Forest default)."""
-    if not _models:
+    if not _models and not _models_attempted:
         load_models()
     return _models.get("Random Forest") or next(iter(_models.values()), None)
 
@@ -65,13 +67,13 @@ def predict_event(event_dict: dict, model_name: str = "Random Forest") -> dict:
             "model_used": str
         }
     """
-    if not _models:
+    if not _models and not _models_attempted:
         load_models()
 
     model = _models.get(model_name) or get_active_model()
     if not model:
         # Fallback if no trained model available
-        failed = event_dict.get("failed_attempts", 0)
+        failed = int(event_dict.get("failed_attempts") or 0)
         is_mal = failed >= 5 or event_dict.get("severity") in ("High", "Critical")
         return {
             "prediction": "malicious" if is_mal else "normal",

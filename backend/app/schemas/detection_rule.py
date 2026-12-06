@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any, Literal
 from datetime import datetime
+from app.utils.time_utils import UTCDatetime
 
 class DetectionRuleCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
@@ -46,8 +47,8 @@ class DetectionRuleResponse(BaseModel):
     mitre_tactic: Optional[str] = None
     mitre_technique: Optional[str] = None
     created_by: Optional[int] = None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UTCDatetime
+    updated_at: UTCDatetime
 
     model_config = {"from_attributes": True}
 

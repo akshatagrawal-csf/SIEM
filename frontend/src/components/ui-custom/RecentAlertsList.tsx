@@ -1,4 +1,4 @@
-import { formatDistanceToNow } from "date-fns";
+import { formatRelativeTimestamp } from "@/utils/time";
 import { useRecentAlerts } from "@/hooks/useDashboardData";
 import { SectionHeader } from "@/components/ui-custom/SectionHeader";
 import { LoadingSkeleton } from "@/components/ui-custom/LoadingSkeleton";
@@ -62,7 +62,7 @@ export function RecentAlertsList() {
               </div>
               <div className="text-muted-foreground text-xs flex justify-between items-center">
                 <span>{alert.source_ip || "Unknown"}</span>
-                <span>{formatDistanceToNow(new Date(alert.created_at), { addSuffix: true })}</span>
+                <span>{formatRelativeTimestamp(alert.created_at)}</span>
               </div>
             </div>
           ))

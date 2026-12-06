@@ -1,12 +1,13 @@
 from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime
+from app.utils.time_utils import UTCDatetime
 
 class RuleExecutionHistoryResponse(BaseModel):
     id: int
     rule_id: int
     event_id: int
-    execution_timestamp: datetime
+    execution_timestamp: UTCDatetime
     execution_time_ms: float
     matched: bool
     status: str
@@ -29,4 +30,4 @@ class RuleExecutionStatsResponse(BaseModel):
     average_execution_time_ms: float
     failed_executions: int
     skipped_executions: int
-    last_execution: Optional[datetime] = None
+    last_execution: Optional[UTCDatetime] = None

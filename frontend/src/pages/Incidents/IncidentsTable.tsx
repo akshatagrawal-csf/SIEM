@@ -1,4 +1,4 @@
-import { format, parseISO } from "date-fns";
+import { formatLocalTimestamp } from "@/utils/time";
 import type { IncidentResponse } from "@/api/incidents";
 import { SearchX } from "lucide-react";
 
@@ -136,12 +136,12 @@ export function IncidentsTable({ incidents, onSelectIncident }: IncidentsTablePr
                 
                 {/* Created Date */}
                 <td className="px-5 py-4 text-[11px] text-zinc-600 tracking-widest whitespace-nowrap">
-                  {incident.created_at ? format(parseISO(incident.created_at), "yyyy.MM.dd // HH:mm") : "N/A"}
+                  {incident.created_at ? formatLocalTimestamp(incident.created_at, "yyyy.MM.dd // HH:mm", "N/A") : "N/A"}
                 </td>
                 
                 {/* Updated Date */}
                 <td className="px-5 py-4 text-[11px] text-zinc-400 tracking-widest whitespace-nowrap text-right group-hover:text-[#f4f4f5] transition-colors">
-                  {incident.updated_at ? format(parseISO(incident.updated_at), "yyyy.MM.dd // HH:mm") : "N/A"}
+                  {incident.updated_at ? formatLocalTimestamp(incident.updated_at, "yyyy.MM.dd // HH:mm", "N/A") : "N/A"}
                 </td>
 
               </tr>

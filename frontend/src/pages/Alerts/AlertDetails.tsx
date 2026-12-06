@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { format } from "date-fns";
+import { formatLocalTimestamp } from "@/utils/time";
 import { useAlertDetailQuery, useUpdateAlertStatus, useAssignAlert, useAddAlertComment, useOrgUsersQuery } from "@/hooks/useAlerts";
 import { ArrowLeft, RefreshCw, Copy, Send, User as UserIcon, AlertTriangle } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -169,7 +169,7 @@ export function AlertDetails() {
             
             <p className="text-[11px] text-zinc-500 tracking-wider">
               INSTANCE_ID: <span className="text-[#f4f4f5] mr-4">{alert.id}</span>
-              TIMESTAMP: <span className="text-[#f4f4f5]">{format(new Date(alert.created_at || new Date()), "yyyy-MM-dd HH:mm:ss")}</span>
+              TIMESTAMP: <span className="text-[#f4f4f5]">{formatLocalTimestamp(alert.created_at || new Date(), "yyyy-MM-dd HH:mm:ss")}</span>
             </p>
           </div>
 
@@ -339,7 +339,7 @@ export function AlertDetails() {
                                 {comment.author_username || `SYS_OP_${comment.author_id}`}
                               </span>
                               <span className="text-[9px] tracking-wider text-zinc-600">
-                                {format(new Date(comment.created_at), "yyyy-MM-dd HH:mm:ss")}
+                                {formatLocalTimestamp(comment.created_at, "yyyy-MM-dd HH:mm:ss")}
                               </span>
                            </div>
                            <p className="text-[13px] text-zinc-400 font-light leading-relaxed whitespace-pre-wrap">{comment.content}</p>
@@ -407,7 +407,7 @@ export function AlertDetails() {
                            <div className="absolute -left-[29px] top-[2px] w-[9px] h-[9px] bg-black border-2 border-zinc-500 group-hover:border-white transition-colors" />
                            
                            <span className="text-[10px] tracking-wider text-zinc-500">
-                              {format(new Date(evt.created_at), "yyyy.MM.dd // HH:mm:ss")}
+                              {formatLocalTimestamp(evt.created_at, "yyyy.MM.dd // HH:mm:ss")}
                            </span>
                            <span className="text-sm font-semibold tracking-wide text-[#f4f4f5] uppercase">{evt.action}</span>
                            
@@ -423,7 +423,7 @@ export function AlertDetails() {
                        <div className="relative flex flex-col gap-1.5">
                            <div className="absolute -left-[29px] top-[2px] w-[9px] h-[9px] bg-[#d83535]" />
                            <span className="text-[10px] tracking-wider text-zinc-500">
-                              {format(new Date(alert.created_at || new Date()), "yyyy.MM.dd // HH:mm:ss")}
+                              {formatLocalTimestamp(alert.created_at || new Date(), "yyyy.MM.dd // HH:mm:ss")}
                            </span>
                            <span className="text-sm font-semibold tracking-wide text-[#d83535] uppercase">THREAT LOG REGISTERED</span>
                        </div>

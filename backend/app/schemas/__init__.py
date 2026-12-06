@@ -7,6 +7,7 @@ Pydantic v2 syntax used throughout.
 from pydantic import BaseModel, Field
 from typing import Optional, List, Literal
 from datetime import datetime
+from app.utils.time_utils import UTCDatetime
 
 
 # ═══════════════════════════════════════════
@@ -47,7 +48,7 @@ class UserResponse(BaseModel):
     id: int
     username: str
     role: str
-    created_at: Optional[datetime] = None
+    created_at: Optional[UTCDatetime] = None
 
     model_config = {"from_attributes": True}
 
@@ -61,7 +62,7 @@ class CurrentUserResponse(BaseModel):
     org_name: Optional[str] = None
     org_slug: Optional[str] = None
     is_active: bool = True
-    created_at: Optional[datetime] = None
+    created_at: Optional[UTCDatetime] = None
 
     model_config = {"from_attributes": True}
 
@@ -106,26 +107,26 @@ class WSTicketResponse(BaseModel):
 class SecurityEventCreate(BaseModel):
     """POST /api/events — request body for event ingestion."""
     timestamp: Optional[datetime] = None
-    source_ip: str = Field(..., examples=["192.168.1.100"])
-    destination_ip: Optional[str] = Field(None, examples=["10.0.0.5"])
-    username: Optional[str] = Field(None, examples=["john.doe"])
-    event_type: str = Field(..., examples=["login_failure"])
-    login_status: Optional[str] = Field(None, examples=["failed"])
-    failed_attempts: int = Field(0, ge=0)
+    source_ip: str = Field(..., max_length=45, examples=["192.168.1.100"])
+    destination_ip: Optional[str] = Field(None, max_length=45, examples=["10.0.0.5"])
+    username: Optional[str] = Field(None, max_length=100, examples=["john.doe"])
+    event_type: str = Field(..., max_length=50, examples=["login_failure"])
+    login_status: Optional[str] = Field(None, max_length=20, examples=["failed"])
+    failed_attempts: int = Field(0, ge=0, le=2_147_483_647)
     destination_port: Optional[int] = Field(None, ge=1, le=65535)
-    protocol: Optional[str] = Field(None, examples=["TCP"])
+    protocol: Optional[str] = Field(None, max_length=10, examples=["TCP"])
     bytes_transferred: int = Field(0, ge=0)
-    device_type: Optional[str] = Field(None, examples=["workstation"])
-    country: Optional[str] = Field(None, examples=["US"])
-    alert_type: Optional[str] = Field(None, examples=["Authentication"])
-    severity: Optional[str] = Field(None, examples=["High"])
-    label: Optional[str] = Field(None, examples=["Brute Force"])
+    device_type: Optional[str] = Field(None, max_length=30, examples=["workstation"])
+    country: Optional[str] = Field(None, max_length=5, examples=["US"])
+    alert_type: Optional[str] = Field(None, max_length=30, examples=["Authentication"])
+    severity: Optional[str] = Field(None, max_length=20, examples=["High"])
+    label: Optional[str] = Field(None, max_length=120, examples=["Brute Force"])
 
 
 class SecurityEventResponse(BaseModel):
     """Single security event — used in list responses and detail views."""
     id: int
-    timestamp: Optional[datetime] = None
+    timestamp: Optional[UTCDatetime] = None
     source_ip: str
     destination_ip: Optional[str] = None
     username: Optional[str] = None
@@ -220,7 +221,7 @@ class AttackChainStageResponse(BaseModel):
     id: int
     stage_number: int
     attack_type: Optional[str] = None
-    timestamp: Optional[datetime] = None
+    timestamp: Optional[UTCDatetime] = None
     description: Optional[str] = None
     severity: Optional[str] = None
 
@@ -234,8 +235,8 @@ class AttackChainResponse(BaseModel):
     source_ip: Optional[str] = None
     target_system: Optional[str] = None
     username: Optional[str] = None
-    start_time: Optional[datetime] = None
-    end_time: Optional[datetime] = None
+    start_time: Optional[UTCDatetime] = None
+    end_time: Optional[UTCDatetime] = None
     severity: Optional[str] = None
     risk_score: Optional[float] = None
     status: str = "active"
@@ -262,7 +263,7 @@ class AttackChainStatusUpdate(BaseModel):
 class ComplianceViolationResponse(BaseModel):
     """Single compliance violation."""
     id: int
-    timestamp: Optional[datetime] = None
+    timestamp: Optional[UTCDatetime] = None
     violation_type: Optional[str] = None
     username: Optional[str] = None
     source_ip: Optional[str] = None
@@ -296,7 +297,7 @@ class RecommendationResponse(BaseModel):
     """Single incident recommendation."""
     id: int
     event_id: Optional[int] = None
-    timestamp: Optional[datetime] = None
+    timestamp: Optional[UTCDatetime] = None
     source_ip: Optional[str] = None
     username: Optional[str] = None
     attack_type: Optional[str] = None
@@ -338,7 +339,7 @@ class MLModelMetricResponse(BaseModel):
     precision_score: Optional[float] = None
     recall: Optional[float] = None
     f1_score: Optional[float] = None
-    trained_at: Optional[datetime] = None
+    trained_at: Optional[UTCDatetime] = None
     is_active: bool = False
 
     model_config = {"from_attributes": True}

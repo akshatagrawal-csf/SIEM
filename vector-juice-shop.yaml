@@ -7,6 +7,7 @@ sources:
     include:
       - 'C:\Users\aksha\Downloads\SIEM-main\juice-shop-logs\access.log.*'
     read_from: end
+    glob_minimum_cooldown_ms: 500
 
 transforms:
   parse_juice_shop:
@@ -24,29 +25,29 @@ transforms:
       login_status = "none"
       failed_attempts = 0
       severity = "Low"
-      label = truncate("HTTP " + to_string(status_code) + " " + path_str, limit: 80)
+      label = truncate("HTTP " + to_string(status_code) + " " + path_str, limit: 30)
 
       if contains(down_path, "union") || contains(down_path, "' or") || contains(down_path, "%27") || contains(down_path, "1=1") || contains(down_path, "/administration") || contains(down_path, "/.env") || contains(down_path, "/ftp") || contains(down_path, "..") {
         event_type = "web_exploit_probe"
         login_status = "none"
         severity = "High"
-        label = truncate("Web Exploit / SQLi Probe: " + path_str, limit: 80)
+        label = truncate("Web Exploit: " + path_str, limit: 30)
       } else if status_code == 401 || status_code == 403 || (contains(down_path, "/rest/user/login") && status_code >= 400) {
         event_type = "login_failure"
         login_status = "failed"
         failed_attempts = 1
         severity = "Low"
-        label = truncate("Auth Failure (" + to_string(status_code) + "): " + path_str, limit: 80)
+        label = truncate("Auth Fail(" + to_string(status_code) + "):" + path_str, limit: 30)
       } else if status_code == 404 {
         event_type = "http_request"
         login_status = "none"
         severity = "Low"
-        label = truncate("HTTP Recon / Not Found (404): " + path_str, limit: 80)
+        label = truncate("Recon 404: " + path_str, limit: 30)
       }
 
       . = {
-        "timestamp": to_string!(parsed.timestamp),
-        "source_ip": to_string!(parsed.host),
+        "timestamp": to_string(parsed.timestamp),
+        "source_ip": to_string(parsed.host),
         "event_type": event_type,
         "login_status": login_status,
         "failed_attempts": failed_attempts,
@@ -78,8 +79,8 @@ sinks:
     type: http
     inputs:
       - serialize_for_sentrix
-    # Local SentriX backend (for Render cloud demo, set to https://sentrix-backend-4t40.onrender.com/api/events)
-    uri: "http://localhost:8000/api/events"
+    # Deployed SentriX backend on Render
+    uri: "https://sentrix-backend-4t40.onrender.com/api/events"
     method: post
     request:
       headers:

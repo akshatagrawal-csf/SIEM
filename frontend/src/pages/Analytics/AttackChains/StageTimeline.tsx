@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { formatLocalTimestamp } from "@/utils/time";
 import type { AttackChainStageResponse } from "@/api/chains";
 
 interface StageTimelineProps {
@@ -52,15 +52,8 @@ function FlatBadge({ severity }: { severity: string }) {
 export function StageTimeline({ stages, onSelectStage, selectedStageId }: StageTimelineProps) {
   
   // Terminal Math String Formatting Logic
-  const safeFormatStageTime = (ts?: string) => {
-    if (!ts) return "NULL_TIMESTAMP";
-    try {
-      const d = new Date(ts);
-      return isNaN(d.getTime()) ? "NULL_TIMESTAMP" : format(d, "yyyy.MM.dd // HH:mm:ss.SSS");
-    } catch {
-      return "NULL_TIMESTAMP";
-    }
-  };
+  const safeFormatStageTime = (ts?: string) =>
+    formatLocalTimestamp(ts, "yyyy.MM.dd // HH:mm:ss.SSS", "NULL_TIMESTAMP");
 
   if (!stages || stages.length === 0) {
     return (

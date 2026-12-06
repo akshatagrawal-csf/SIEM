@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Sheet, SheetContent, SheetHeader } from "@/components/ui/sheet";
 import type { IncidentResponse } from "@/api/incidents";
-import { format, parseISO } from "date-fns";
+import { formatLocalTimestamp } from "@/utils/time";
 import { LayoutList, User as UserIcon } from "lucide-react";
 import { useIncidentDetail, useUpdateIncidentStatus } from "@/hooks/useIncidents";
 
@@ -141,14 +141,14 @@ export function IncidentDrawer({ incident, open, onOpenChange }: IncidentDrawerP
                     <div className="flex flex-col bg-[#050505] border border-zinc-900 p-4">
                       <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1">Creation Vector</span>
                       <span className="text-xs text-zinc-300">
-                        {format(parseISO(detail.created_at), "yyyy.MM.dd // HH:mm:ss")}
+                        {formatLocalTimestamp(detail.created_at, "yyyy.MM.dd // HH:mm:ss")}
                       </span>
                     </div>
                     
                     <div className="flex flex-col bg-[#050505] border border-zinc-900 p-4">
                       <span className="text-[9px] text-zinc-600 uppercase tracking-widest mb-1">Last Mutated</span>
                       <span className="text-xs text-zinc-300">
-                        {format(parseISO(detail.updated_at), "yyyy.MM.dd // HH:mm:ss")}
+                        {formatLocalTimestamp(detail.updated_at, "yyyy.MM.dd // HH:mm:ss")}
                       </span>
                     </div>
 
@@ -239,7 +239,7 @@ export function IncidentDrawer({ incident, open, onOpenChange }: IncidentDrawerP
                         <div key={h.id} className="relative flex flex-col gap-1.5">
                           <div className="absolute -left-[29px] top-[2px] w-[9px] h-[9px] bg-black border-2 border-[#06b6d4]" />
                           <span className="text-[10px] tracking-wider text-zinc-500">
-                            {format(parseISO(h.created_at), "yyyy.MM.dd // HH:mm:ss")}
+                            {formatLocalTimestamp(h.created_at, "yyyy.MM.dd // HH:mm:ss")}
                           </span>
                           <span className="text-sm font-semibold tracking-wide text-[#f4f4f5] uppercase">
                             <span className="text-[#06b6d4] mr-2">[{h.actor_username || "SYSTEM"}]</span> 
@@ -274,7 +274,7 @@ export function IncidentDrawer({ incident, open, onOpenChange }: IncidentDrawerP
                         <div key={c.id} className="bg-[#050505] border border-zinc-900 p-5 flex flex-col gap-2">
                           <div className="flex justify-between items-center border-b border-zinc-900 pb-2">
                             <span className="font-semibold text-xs text-[#06b6d4] uppercase tracking-wider">{c.author_username}</span>
-                            <span className="text-[10px] text-zinc-600">{format(parseISO(c.created_at), "yyyy.MM.dd // HH:mm")}</span>
+                            <span className="text-[10px] text-zinc-600">{formatLocalTimestamp(c.created_at, "yyyy.MM.dd // HH:mm")}</span>
                           </div>
                           <p className="text-xs text-zinc-300 font-light leading-relaxed pt-1">{c.content}</p>
                         </div>

@@ -57,8 +57,8 @@ class SecurityEvent(Base):
     device_type = Column(String(30))
     country = Column(String(5))
     alert_type = Column(String(30))
-    severity = Column(String(10), index=True)  # Low, Medium, High, Critical
-    label = Column(String(30))  # Normal, Brute Force, Port Scan, Malware, etc.
+    severity = Column(String(20), index=True)  # Informational, Low, Medium, High, Critical
+    label = Column(String(120))  # Normal, Brute Force, Port Scan, Malware, etc.
     risk_score = Column(Float, default=0.0)
     ml_prediction = Column(String(20))  # normal, malicious
     ml_confidence = Column(Float)

@@ -26,6 +26,7 @@ from app.database import async_session
 from app.models import SecurityEvent
 from app.auth import decode_access_token
 from app.utils.ws_tickets import consume_ws_ticket
+from app.utils.time_utils import serialize_utc_z, utc_now
 
 router = APIRouter()
 logger = logging.getLogger("siem.websocket")
@@ -111,7 +112,7 @@ async def get_random_db_event(org_id: int) -> dict | None:
                 # Explicit tag indicating this frame is replayed from real database records
                 "is_synthetic": False,
                 "event_stream_type": "historical_replay",
-                "timestamp": event.timestamp.isoformat() if event.timestamp else datetime.now(timezone.utc).isoformat(),
+                "timestamp": serialize_utc_z(event.timestamp) if event.timestamp else serialize_utc_z(utc_now()),
                 "source_ip": event.source_ip,
                 "destination_ip": event.destination_ip,
                 "username": event.username,

@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { formatLocalTimestamp } from "@/utils/time";
 import type { DetectionRule } from "@/api/rules";
 import { Edit, Trash2, Power, PowerOff, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -92,7 +92,7 @@ export function RulesTable({ rules, onEdit, onDelete, onToggleStatus, isToggling
                   </span>
                 </td>
                 <td className="px-6 py-4 text-xs text-muted-foreground whitespace-nowrap">
-                  {format(new Date(rule.updated_at), "MMM d, HH:mm")}
+                  {formatLocalTimestamp(rule.updated_at, "MMM d, HH:mm")}
                 </td>
                 <td className="px-6 py-4 text-right">
                   {canManageRules ? (

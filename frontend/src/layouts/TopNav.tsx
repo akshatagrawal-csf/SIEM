@@ -1,4 +1,5 @@
 import { useAuthStore } from "@/store/useAuthStore";
+import { formatLocalTimestamp } from "@/utils/time";
 import { LogOut, User, Bell, ShieldAlert, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,7 +71,7 @@ export function TopNav() {
                       </div>
                       <div className="flex w-full items-center justify-between text-[11px] text-muted-foreground">
                         <span>IP: {alert.source_ip || "Internal"}</span>
-                        <span>{new Date(alert.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        <span>{formatLocalTimestamp(alert.created_at, "HH:mm")}</span>
                       </div>
                     </Link>
                   </DropdownMenuItem>

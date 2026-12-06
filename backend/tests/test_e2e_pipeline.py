@@ -346,3 +346,75 @@ async def test_detection_thresholds_and_probe_classification(
         ).scalars().all()
         assert any(a.source_ip == "198.51.100.10" for a in alerts)
         assert not any(a.source_ip == "198.51.100.30" for a in alerts)
+
+
+@pytest.mark.asyncio
+async def test_event_schema_bounds_and_ml_fallback_null_safety(auth_client: AsyncClient):
+    """Verify widened label/severity bounds, 422 validation on oversized strings, and ML fallback null safety."""
+    from app.services.ml_service import predict_event
+
+    # 1. Heuristic fallback handles None failed_attempts safely
+    res = predict_event({"failed_attempts": None, "severity": "Low"}, model_name="NonExistentModel")
+    assert res["prediction"] in ("normal", "malicious")
+
+    # 2. 80-char label and 'Informational' severity are accepted (<= 120 / <= 20)
+    ok_resp = await auth_client.post(
+        "/api/events",
+        json={
+            "source_ip": "198.51.100.55",
+            "event_type": "http_request",
+            "severity": "Informational",
+            "label": "HTTP 200 /rest/products/search?q=" + ("a" * 40),
+        },
+    )
+    assert ok_resp.status_code == 201
+    assert ok_resp.json()["severity"] == "Informational"
+
+    # 3. Oversized label (>120) or country (>5) returns 422 validation error, never DB 500
+    bad_label = await auth_client.post(
+        "/api/events",
+        json={
+            "source_ip": "198.51.100.55",
+            "event_type": "http_request",
+            "label": "x" * 121,
+        },
+    )
+    assert bad_label.status_code == 422
+
+    bad_country = await auth_client.post(
+        "/api/events",
+        json={
+            "source_ip": "198.51.100.55",
+            "event_type": "http_request",
+            "country": "United States",
+        },
+    )
+    assert bad_country.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_utc_timestamp_z_serialization_and_ist_preservation(auth_client: AsyncClient):
+    """Verify backend stores naive UTC and serializes all API timestamps with explicit 'Z' suffix."""
+    ist_input = "2026-12-06T22:48:45+05:30"
+    resp = await auth_client.post(
+        "/api/events",
+        json={
+            "timestamp": ist_input,
+            "source_ip": "198.51.100.77",
+            "event_type": "web_exploit_probe",
+            "severity": "High",
+            "label": "Web Exploit: /rest/products/se",
+        },
+    )
+    assert resp.status_code == 201
+    ev = resp.json()
+    # 22:48:45+05:30 == 17:18:45Z
+    assert ev["timestamp"].endswith("Z")
+    assert ev["timestamp"].startswith("2026-12-06T17:18:45")
+
+    alerts_resp = await auth_client.get("/api/alerts")
+    assert alerts_resp.status_code == 200
+    assert len(alerts_resp.json()["alerts"]) >= 1
+    newest_alert = alerts_resp.json()["alerts"][0]
+    assert newest_alert["created_at"].endswith("Z")
+    assert newest_alert["updated_at"].endswith("Z")

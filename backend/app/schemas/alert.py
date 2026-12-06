@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
+from app.utils.time_utils import UTCDatetime
 
 
 class AlertCommentCreate(BaseModel):
@@ -12,7 +13,7 @@ class AlertCommentResponse(BaseModel):
     author_id: int
     author_username: Optional[str] = None
     content: str
-    created_at: datetime
+    created_at: UTCDatetime
 
     model_config = {"from_attributes": True}
 
@@ -26,7 +27,7 @@ class AlertHistoryResponse(BaseModel):
     old_value: Optional[str] = None
     new_value: Optional[str] = None
     details: Optional[str] = None
-    created_at: datetime
+    created_at: UTCDatetime
 
     model_config = {"from_attributes": True}
 
@@ -65,10 +66,10 @@ class AlertResponse(BaseModel):
     assigned_to: Optional[int] = None
     assigned_to_username: Optional[str] = None
     
-    assigned_at: Optional[datetime] = None
-    acknowledged_at: Optional[datetime] = None
-    resolved_at: Optional[datetime] = None
-    closed_at: Optional[datetime] = None
+    assigned_at: Optional[UTCDatetime] = None
+    acknowledged_at: Optional[UTCDatetime] = None
+    resolved_at: Optional[UTCDatetime] = None
+    closed_at: Optional[UTCDatetime] = None
     
     mitre_tactic: Optional[str] = None
     mitre_technique: Optional[str] = None
@@ -76,8 +77,8 @@ class AlertResponse(BaseModel):
     dedup_key: Optional[str] = None
     dedup_count: int = 1
     
-    created_at: datetime
-    updated_at: datetime
+    created_at: UTCDatetime
+    updated_at: UTCDatetime
 
     model_config = {"from_attributes": True}
 

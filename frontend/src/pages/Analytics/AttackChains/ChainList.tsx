@@ -1,4 +1,5 @@
-import { format, differenceInMinutes, differenceInHours } from "date-fns";
+import { differenceInMinutes, differenceInHours } from "date-fns";
+import { formatLocalTimestamp, parseUtcTimestamp } from "@/utils/time";
 import type { AttackChainResponse } from "@/api/chains";
 import { Network, SearchX } from "lucide-react";
 
@@ -60,11 +61,7 @@ export function ChainList({ chains, onSelectChain }: ChainListProps) {
   }
 
   // Pure Math Utility Operations unchanged!
-  const safeParseDate = (dateStr?: string) => {
-    if (!dateStr) return null;
-    try { const d = new Date(dateStr); return isNaN(d.getTime()) ? null : d; } 
-    catch { return null; }
-  };
+  const safeParseDate = (dateStr?: string) => parseUtcTimestamp(dateStr);
   
   const formatDuration = (start?: string, end?: string) => {
     const startDate = safeParseDate(start); const endDate = safeParseDate(end);
@@ -111,7 +108,7 @@ export function ChainList({ chains, onSelectChain }: ChainListProps) {
                   <Network className="w-3 h-3 text-zinc-600" /> GRAPH TRACE ID: {chain.id}
                </span>
                <span className="hidden sm:block text-zinc-800">|</span>
-               <span>INIT: {(() => { const d = safeParseDate(chain.start_time); return d ? format(d, "yyyy.MM.dd // HH:mm") : "UNKNOWN"; })()}</span>
+               <span>INIT: {formatLocalTimestamp(chain.start_time, "yyyy.MM.dd // HH:mm", "UNKNOWN")}</span>
                <span className="hidden sm:block text-zinc-800">|</span>
                <span className="text-[#06b6d4]">{formatDuration(chain.start_time, chain.end_time)}</span>
              </div>

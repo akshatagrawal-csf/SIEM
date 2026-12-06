@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { formatDistanceToNow } from "date-fns";
+import { formatRelativeTimestamp } from "@/utils/time";
 import { RefreshCcw, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingSkeleton } from "@/components/ui-custom/LoadingSkeleton";
@@ -114,7 +114,7 @@ export function LiveEventFeed() {
                     )}
                   </div>
                   <span className="text-xs text-muted-foreground shrink-0">
-                    {event.timestamp ? formatDistanceToNow(new Date(event.timestamp), { addSuffix: true }) : "Just now"}
+                    {event.timestamp ? formatRelativeTimestamp(event.timestamp, "Just now") : "Just now"}
                   </span>
                 </div>
                 <div className="text-muted-foreground text-xs flex justify-between">
